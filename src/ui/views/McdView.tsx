@@ -6,6 +6,7 @@ import {
   MiniMap,
   Panel,
   ConnectionMode,
+  MarkerType,
   type Node,
   type Edge,
   type Connection,
@@ -149,27 +150,52 @@ export function McdView() {
 
     for (const cst of project.mcd.constraints) {
       if (cst.associationId) {
+        const pAssoc = assocPos.get(cst.associationId) ?? { x: 0, y: 0 };
+        const smart = pickSmartHandles(cst.position, pAssoc);
         list.push({
           id: `edge_cst_assoc_${cst.id}`,
           source: cst.id,
           target: cst.associationId,
-          style: { stroke: '#f59e0b', strokeWidth: 1.5, strokeDasharray: '4 3' },
+          sourceHandle: smart.aHandle,
+          targetHandle: smart.bHandle,
+          style: { stroke: '#d97706', strokeWidth: 1.5, strokeDasharray: '4 3' },
         });
       }
       for (const sid of cst.sourceIds) {
+        const pSrc = entPos.get(sid) ?? assocPos.get(sid) ?? { x: 0, y: 0 };
+        const smart = pickSmartHandles(pSrc, cst.position);
         list.push({
           id: `edge_cst_src_${cst.id}_${sid}`,
           source: sid,
           target: cst.id,
-          style: { stroke: '#f59e0b', strokeWidth: 1.5, strokeDasharray: '4 3' },
+          sourceHandle: smart.aHandle,
+          targetHandle: smart.bHandle,
+          style: { stroke: '#d97706', strokeWidth: 1.75 },
         });
       }
       for (const tid of cst.targetIds) {
+        const pTgt = entPos.get(tid) ?? assocPos.get(tid) ?? { x: 0, y: 0 };
+        const smart = pickSmartHandles(cst.position, pTgt);
         list.push({
           id: `edge_cst_tgt_${cst.id}_${tid}`,
           source: cst.id,
           target: tid,
-          style: { stroke: '#f59e0b', strokeWidth: 1.5, strokeDasharray: '4 3' },
+          sourceHandle: smart.aHandle,
+          targetHandle: smart.bHandle,
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#d97706' },
+          style: { stroke: '#d97706', strokeWidth: 1.75 },
+        });
+      }
+      for (const pid of cst.pivotEntityIds ?? []) {
+        const pPivot = entPos.get(pid) ?? { x: 0, y: 0 };
+        const smart = pickSmartHandles(pPivot, cst.position);
+        list.push({
+          id: `edge_cst_pivot_${cst.id}_${pid}`,
+          source: pid,
+          target: cst.id,
+          sourceHandle: smart.aHandle,
+          targetHandle: smart.bHandle,
+          style: { stroke: '#d97706', strokeWidth: 1.4, strokeDasharray: '3 3' },
         });
       }
     }

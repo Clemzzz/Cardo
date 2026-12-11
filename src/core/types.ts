@@ -95,7 +95,7 @@ export interface McdInheritance {
   mappingStrategy: InheritanceMappingStrategy;
 }
 
-export type McdConstraintType = 'CIF' | 'CIM' | 'X' | 'T' | 'XT' | 'I' | 'E';
+export type McdConstraintType = 'CIF' | 'CIM' | 'X' | 'T' | 'XT' | 'I' | 'E' | 'S';
 
 export interface McdConstraint {
   id: string;
@@ -103,6 +103,7 @@ export interface McdConstraint {
   associationId?: string;
   sourceIds: string[];
   targetIds: string[];
+  pivotEntityIds?: string[];
   position: Position;
   label?: string;
 }

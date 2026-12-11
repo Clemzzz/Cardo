@@ -204,15 +204,20 @@ export function Inspector() {
               </select>
             </div>
             <div>
-              <label className={labelCls}>Max</label>
-              <select
+              <label className={labelCls}>Max (1, n, 3…)</label>
+              <input
                 className={inputCls}
+                list="mcd-card-max-presets"
                 value={link.cardinalityMax}
                 onChange={(e) => store.updateMcdLink(link.id, { cardinalityMax: e.target.value })}
-              >
-                <option value="1">1</option>
-                <option value="n">n</option>
-              </select>
+                placeholder="1, n, 3..."
+              />
+              <datalist id="mcd-card-max-presets">
+                <option value="1" />
+                <option value="n" />
+                <option value="2" />
+                <option value="3" />
+              </datalist>
             </div>
           </div>
           <label className="flex items-center gap-2 cursor-pointer">
@@ -338,7 +343,7 @@ export function Inspector() {
               value={c.type}
               onChange={(e) => store.updateMcdConstraint(c.id, { type: e.target.value as McdConstraintType })}
             >
-              {(['CIF', 'CIM', 'X', 'T', 'XT', 'I', 'E'] as McdConstraintType[]).map((t) => (
+              {(['CIF', 'CIM', 'X', 'T', 'XT', 'I', 'S', 'E'] as McdConstraintType[]).map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
@@ -397,30 +402,105 @@ export function Inspector() {
                 </select>
               </div>
             </>
-          ) : (
-            <div>
-              <label className={labelCls}>Associations concernées</label>
-              <div className="space-y-1 max-h-28 overflow-y-auto">
-                {project.mcd.associations.map((a) => {
-                  const checked = c.sourceIds.includes(a.id);
-                  return (
-                    <label key={a.id} className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => {
-                          const next = checked
-                            ? c.sourceIds.filter((id) => id !== a.id)
-                            : [...c.sourceIds, a.id];
-                          store.updateMcdConstraint(c.id, { sourceIds: next });
-                        }}
-                      />
-                      {a.name}
-                    </label>
-                  );
-                })}
+          ) : c.type === 'I' ? (
+            <>
+              <div>
+                <label className={labelCls}>Association portée (source)</label>
+                <select
+                  className={inputCls}
+                  value={c.sourceIds[0] ?? ''}
+                  onChange={(e) =>
+                    store.updateMcdConstraint(c.id, { sourceIds: e.target.value ? [e.target.value] : [] })
+                  }
+                >
+                  <option value="">— Sélectionner —</option>
+                  {project.mcd.associations.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
               </div>
-            </div>
+              <div>
+                <label className={labelCls}>Association cible (flèche →)</label>
+                <select
+                  className={inputCls}
+                  value={c.targetIds[0] ?? ''}
+                  onChange={(e) =>
+                    store.updateMcdConstraint(c.id, { targetIds: e.target.value ? [e.target.value] : [] })
+                  }
+                >
+                  <option value="">— Sélectionner —</option>
+                  {project.mcd.associations.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Entités pivots (pointillés)</label>
+                <div className="space-y-1 max-h-28 overflow-y-auto">
+                  {project.mcd.entities.map((e) => {
+                    const pivots = c.pivotEntityIds ?? [];
+                    const checked = pivots.includes(e.id);
+                    return (
+                      <label key={e.id} className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const next = checked ? pivots.filter((id) => id !== e.id) : [...pivots, e.id];
+                            store.updateMcdConstraint(c.id, { pivotEntityIds: next });
+                          }}
+                        />
+                        {e.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className={labelCls}>Associations concernées</label>
+                <div className="space-y-1 max-h-28 overflow-y-auto">
+                  {project.mcd.associations.map((a) => {
+                    const checked = c.sourceIds.includes(a.id);
+                    return (
+                      <label key={a.id} className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const next = checked
+                              ? c.sourceIds.filter((id) => id !== a.id)
+                              : [...c.sourceIds, a.id];
+                            store.updateMcdConstraint(c.id, { sourceIds: next });
+                          }}
+                        />
+                        {a.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <label className={labelCls}>Entité(s) pivot(s) (pointillés)</label>
+                <div className="space-y-1 max-h-24 overflow-y-auto">
+                  {project.mcd.entities.map((e) => {
+                    const pivots = c.pivotEntityIds ?? [];
+                    const checked = pivots.includes(e.id);
+                    return (
+                      <label key={e.id} className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const next = checked ? pivots.filter((id) => id !== e.id) : [...pivots, e.id];
+                            store.updateMcdConstraint(c.id, { pivotEntityIds: next });
+                          }}
+                        />
+                        {e.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
           )}
         </div>
       );
