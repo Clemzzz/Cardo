@@ -171,43 +171,17 @@ export default function LandingPage() {
             : 'bg-white/90 border-[#E2E8F0]'
         }`}
       >
-        <div className="grid h-14 w-full grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 sm:px-6">
+        <div className="flex h-14 w-full items-center justify-between gap-4 px-4 sm:px-6">
           <a
             href="/"
             onClick={(e) => handleSpaNavigation(e, '/')}
-            className={`col-start-1 justify-self-start flex items-center gap-2.5 rounded-lg py-1 font-semibold tracking-tight text-[15px] shrink-0 ${focusRing}`}
+            className={`flex items-center gap-2.5 rounded-lg py-1 font-semibold tracking-tight text-[15px] shrink-0 ${focusRing}`}
           >
             <img src="/logo.png" alt="Logo Cardo" className="h-7 w-7 object-contain shrink-0" />
             <span>Cardo</span>
           </a>
 
-          <nav
-            aria-label="Navigation principale"
-            className="col-start-2 justify-self-center hidden md:flex items-center gap-6"
-          >
-            <a
-              href="#fonctionnalites"
-              className={`text-[13px] font-medium transition rounded-md px-1 py-0.5 ${
-                isDark
-                  ? 'text-[#CBD5E1] hover:text-white'
-                  : 'text-[#475569] hover:text-[#0F172A]'
-              } ${focusRing}`}
-            >
-              Fonctionnalités
-            </a>
-            <a
-              href="#exemple"
-              className={`text-[13px] font-medium transition rounded-md px-1 py-0.5 ${
-                isDark
-                  ? 'text-[#CBD5E1] hover:text-white'
-                  : 'text-[#475569] hover:text-[#0F172A]'
-              } ${focusRing}`}
-            >
-              Exemple
-            </a>
-          </nav>
-
-          <div className="col-start-3 justify-self-end flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
