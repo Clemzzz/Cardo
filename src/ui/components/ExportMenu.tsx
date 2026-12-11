@@ -1,0 +1,121 @@
+import { useState, useRef, useEffect } from 'react';
+import { Download, FileCode, FileJson, FileText, Image, ChevronDown } from 'lucide-react';
+import { useProjectStore } from '../../store/useProjectStore';
+import { serializeProject } from '../../core/persistence';
+import { generateSqlDdl } from '../../core/mldToSql';
+import { exportProjectHtml, exportProjectMarkdown } from '../../core/reportExporter';
+import { downloadTextFile, exportCanvasElement } from '../utils/canvasExport';
+
+export function ExportMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const { project, activeView, theme } = useProjectStore();
+
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('mousedown', onClick);
+    return () => window.removeEventListener('mousedown', onClick);
+  }, []);
+
+  const slug =
+    project.metadata.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'projet-merise';
+
+  const bg = theme === 'dark' ? '#020617' : '#f8fafc';
+  const canExportCanvas = ['mcd', 'mld', 'mcc', 'mct'].includes(activeView);
+
+  const handleCanvasExport = async (format: 'png' | 'svg') => {
+    setOpen(false);
+    const el = document.querySelector<HTMLElement>('.react-flow__viewport')?.parentElement ?? null;
+    await exportCanvasElement(el, format, `${slug}-${activeView}`, bg);
+  };
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500 transition cursor-pointer"
+      >
+        <Download className="h-3.5 w-3.5" />
+        Exporter
+        <ChevronDown className="h-3 w-3 opacity-80" />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute right-0 mt-1.5 w-56 rounded-lg border shadow-xl z-50 py-1 text-xs ${
+            theme === 'dark'
+              ? 'bg-slate-900 border-slate-700 text-slate-200'
+              : 'bg-white border-slate-200 text-slate-800'
+          }`}
+        >
+          <button
+            onClick={() => {
+              downloadTextFile(`${slug}.merise.json`, serializeProject(project), 'application/json');
+              setOpen(false);
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+          >
+            <FileJson className="h-3.5 w-3.5 text-amber-400" />
+            Projet complet (.merise.json)
+          </button>
+          <button
+            onClick={() => {
+              const sql = generateSqlDdl(project.mld, project.mpd, project.mcd.constraints);
+              downloadTextFile(`${slug}-${project.mpd.dialect}.sql`, sql, 'text/sql');
+              setOpen(false);
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+          >
+            <FileCode className="h-3.5 w-3.5 text-emerald-400" />
+            Script SQL ({project.mpd.dialect.toUpperCase()})
+          </button>
+          <button
+            onClick={() => {
+              downloadTextFile(`${slug}-dossier.md`, exportProjectMarkdown(project), 'text/markdown');
+              setOpen(false);
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+          >
+            <FileText className="h-3.5 w-3.5 text-sky-400" />
+            Dossier Merise (.md)
+          </button>
+          <button
+            onClick={() => {
+              downloadTextFile(`${slug}-dossier.html`, exportProjectHtml(project), 'text/html');
+              setOpen(false);
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+          >
+            <FileText className="h-3.5 w-3.5 text-indigo-400" />
+            Rapport imprimable (.html)
+          </button>
+
+          {canExportCanvas && (
+            <>
+              <div className={`my-1 border-t ${theme === 'dark' ? 'border-slate-800' : 'border-slate-200'}`} />
+              <button
+                onClick={() => handleCanvasExport('png')}
+                className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+              >
+                <Image className="h-3.5 w-3.5 text-pink-400" />
+                Diagramme actif (.png)
+              </button>
+              <button
+                onClick={() => handleCanvasExport('svg')}
+                className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+              >
+                <Image className="h-3.5 w-3.5 text-violet-400" />
+                Diagramme actif (.svg)
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
