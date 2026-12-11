@@ -159,28 +159,21 @@ export function McdInheritanceNode({ data, selected }: NodeProps) {
         type="source"
         position={RFPosition.Top}
         id="top"
-        style={{ top: 2 }}
-        className="!bg-[#2563EB] !border-white !w-2 !h-2"
-      />
-      <Handle
-        type="source"
-        position={RFPosition.Right}
-        id="right"
-        style={{ right: 12, top: '54%' }}
+        style={{ top: 2, left: '50%' }}
         className="!bg-[#2563EB] !border-white !w-2 !h-2"
       />
       <Handle
         type="source"
         position={RFPosition.Bottom}
-        id="bottom"
-        style={{ bottom: 2 }}
+        id="bottom-left"
+        style={{ left: 2, bottom: 2 }}
         className="!bg-[#2563EB] !border-white !w-2 !h-2"
       />
       <Handle
         type="source"
-        position={RFPosition.Left}
-        id="left"
-        style={{ left: 12, top: '54%' }}
+        position={RFPosition.Bottom}
+        id="bottom-right"
+        style={{ left: 44, bottom: 2 }}
         className="!bg-[#2563EB] !border-white !w-2 !h-2"
       />
       <svg width="46" height="40" viewBox="0 0 46 40" className="block overflow-visible">
