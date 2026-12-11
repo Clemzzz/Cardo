@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="public/logo.png" alt="Cardo Logo" width="72" height="72" />
+  <img src="public/logo-full.png" alt="Cardo Logo" height="68" />
 </p>
-
-<h1 align="center">Cardo</h1>
 
 <p align="center">
   <strong>Studio web moderne, open-source et collaboratif de modélisation Merise</strong> <em>(de « cardinalité »)</em>.<br />

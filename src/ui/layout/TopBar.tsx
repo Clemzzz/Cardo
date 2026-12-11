@@ -126,7 +126,7 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
           src="/logo.png"
           alt="Cardo"
           title="Cardo"
-          className="h-8 w-8 rounded-lg object-cover shrink-0 shadow-xs"
+          className="h-7 w-7 object-contain shrink-0"
         />
 
         <input
