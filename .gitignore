@@ -1,5 +1,7 @@
 node_modules/
 dist/
 .superpowers/
+.collab-data/
+*.tsbuildinfo
 *.local
 .DS_Store
