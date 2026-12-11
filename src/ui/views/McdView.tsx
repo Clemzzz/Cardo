@@ -126,21 +126,24 @@ export function McdView() {
     }
 
     for (const inh of project.mcd.inheritances) {
+      const inhSelected = selectedItem?.id === inh.id;
+      const inhStroke = inhSelected ? '#2563EB' : isDark ? '#64748B' : '#94A3B8';
       const pParent = entPos.get(inh.parentEntityId) ?? { x: 0, y: 0 };
-      const smartParent = pickSmartHandles(pParent, inh.position);
+      const smartParent = pickSmartHandles(inh.position, pParent);
       list.push({
         id: `edge_inh_parent_${inh.id}`,
         type: 'straight',
-        source: inh.parentEntityId,
-        target: inh.id,
-        sourceHandle: smartParent.aHandle,
-        targetHandle: 'top',
-        style: { stroke: '#6366f1', strokeWidth: 1.75 },
+        source: inh.id,
+        target: inh.parentEntityId,
+        sourceHandle: 'top',
+        targetHandle: smartParent.bHandle,
+        markerEnd: { type: MarkerType.ArrowClosed, color: inhStroke, width: 16, height: 16 },
+        style: { stroke: inhStroke, strokeWidth: inhSelected ? 2 : 1.5 },
       });
       for (const cid of inh.childEntityIds) {
         const pChild = entPos.get(cid) ?? { x: 0, y: 0 };
         const smartChild = pickSmartHandles(inh.position, pChild);
-        const vertexHandle = pChild.x + 90 < inh.position.x + 23 ? 'bottom-left' : 'bottom-right';
+        const vertexHandle = pChild.x + 90 < inh.position.x + 28 ? 'bottom-left' : 'bottom-right';
         list.push({
           id: `edge_inh_child_${inh.id}_${cid}`,
           type: 'straight',
@@ -148,7 +151,7 @@ export function McdView() {
           target: cid,
           sourceHandle: vertexHandle,
           targetHandle: smartChild.bHandle,
-          style: { stroke: '#6366f1', strokeWidth: 1.75, strokeDasharray: '4 3' },
+          style: { stroke: inhStroke, strokeWidth: inhSelected ? 2 : 1.5 },
         });
       }
     }

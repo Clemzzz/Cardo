@@ -151,46 +151,52 @@ export function McdInheritanceNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`merise-node relative h-[40px] w-[46px] flex items-center justify-center ${
-        selected ? 'is-selected scale-110' : ''
+      className={`merise-node relative h-[48px] w-[56px] flex items-center justify-center transition-transform ${
+        selected ? 'is-selected scale-105' : ''
       }`}
     >
       <Handle
         type="source"
         position={RFPosition.Top}
         id="top"
-        style={{ top: 2, left: '50%' }}
-        className="!bg-[#2563EB] !border-white !w-2 !h-2"
+        style={{ top: 3, left: '50%' }}
+        className="!bg-[#2563EB] !border-2 !border-white !w-2.5 !h-2.5"
       />
       <Handle
         type="source"
         position={RFPosition.Bottom}
         id="bottom-left"
-        style={{ left: 2, bottom: 2 }}
-        className="!bg-[#2563EB] !border-white !w-2 !h-2"
+        style={{ left: 4, bottom: 4 }}
+        className="!bg-[#2563EB] !border-2 !border-white !w-2.5 !h-2.5"
       />
       <Handle
         type="source"
         position={RFPosition.Bottom}
         id="bottom-right"
-        style={{ left: 44, bottom: 2 }}
-        className="!bg-[#2563EB] !border-white !w-2 !h-2"
+        style={{ left: 52, bottom: 4 }}
+        className="!bg-[#2563EB] !border-2 !border-white !w-2.5 !h-2.5"
       />
-      <svg width="46" height="40" viewBox="0 0 46 40" className="block overflow-visible">
-        <polygon
-          points="23,2 44,38 2,38"
-          fill={isDark ? '#18181B' : '#FFFFFF'}
+      <svg
+        width="56"
+        height="48"
+        viewBox="0 0 56 48"
+        className="block overflow-visible drop-shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
+      >
+        <path
+          d="M 25.4 4.8 Q 28 0.5 30.6 4.8 L 52.4 41.2 Q 54.8 45.2 50 45.2 L 6 45.2 Q 1.2 45.2 3.6 41.2 Z"
+          fill={selected ? (isDark ? '#1E3A8A' : '#EFF6FF') : isDark ? '#27272A' : '#EFF3F8'}
           stroke={selected ? '#2563EB' : isDark ? '#52525B' : '#94A3B8'}
           strokeWidth={selected ? '2' : '1.5'}
           strokeLinejoin="round"
         />
         <text
-          x="23"
-          y="31"
+          x="28"
+          y="36"
           textAnchor="middle"
-          fill={isDark ? '#F1F5F9' : '#0F172A'}
-          fontSize="11"
-          fontWeight="600"
+          fill={selected ? (isDark ? '#93C5FD' : '#2563EB') : isDark ? '#F8FAFC' : '#0F172A'}
+          fontSize="11.5"
+          fontWeight="700"
+          letterSpacing="0.02em"
         >
           {label}
         </text>
