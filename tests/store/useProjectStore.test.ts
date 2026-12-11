@@ -1,0 +1,73 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { useProjectStore } from '../../src/store/useProjectStore';
+import { exportProjectHtml, exportProjectMarkdown } from '../../src/core/reportExporter';
+import { validateProject } from '../../src/core/validator';
+
+describe('useProjectStore & reportExporter', () => {
+  beforeEach(() => {
+    useProjectStore.getState().resetToSample();
+  });
+
+  it('supports undo/redo and marks mld.isStale on MCD edits until syncMldFromMcd()', () => {
+    const store = useProjectStore.getState();
+    const initialCount = store.project.mcd.entities.length;
+    expect(store.project.mld.isStale).toBe(false);
+
+    store.addMcdEntity('Fournisseur');
+    expect(useProjectStore.getState().project.mcd.entities.length).toBe(initialCount + 1);
+    expect(useProjectStore.getState().project.mld.isStale).toBe(true);
+    expect(useProjectStore.getState().canUndo).toBe(true);
+
+    useProjectStore.getState().undo();
+    expect(useProjectStore.getState().project.mcd.entities.length).toBe(initialCount);
+    expect(useProjectStore.getState().canRedo).toBe(true);
+
+    useProjectStore.getState().redo();
+    expect(useProjectStore.getState().project.mcd.entities.length).toBe(initialCount + 1);
+
+    useProjectStore.getState().syncMldFromMcd();
+    expect(useProjectStore.getState().project.mld.isStale).toBe(false);
+    expect(useProjectStore.getState().project.mld.tables.some((t) => t.name === 'fournisseur')).toBe(true);
+  });
+
+  it('safely cleans up MCD links and inheritances when deleting an entity without crashing validator or MLD sync', () => {
+    useProjectStore.getState().deleteMcdEntity('ent_client');
+    const state = useProjectStore.getState();
+    expect(state.project.mcd.entities.some((e) => e.id === 'ent_client')).toBe(false);
+    expect(state.project.mcd.links.some((l) => l.entityId === 'ent_client')).toBe(false);
+    expect(() => validateProject(state.project)).not.toThrow();
+    expect(() => useProjectStore.getState().syncMldFromMcd()).not.toThrow();
+  });
+
+  it('imports SQL in replace-data mode while preserving MCC, MCT, and MOT', () => {
+    const prevActors = useProjectStore.getState().project.mcc.actors.length;
+    const prevTasks = useProjectStore.getState().project.mot.tasks.length;
+
+    const result = useProjectStore.getState().importSql(
+      'CREATE TABLE livre (id_livre INT PRIMARY KEY, titre VARCHAR(100) NOT NULL);',
+      'replace-data'
+    );
+    expect(result.tableCount).toBe(1);
+    const p = useProjectStore.getState().project;
+    expect(p.mcd.entities.map((e) => e.code)).toEqual(['livre']);
+    expect(p.mcc.actors.length).toBe(prevActors);
+    expect(p.mot.tasks.length).toBe(prevTasks);
+  });
+
+  it('exports Markdown and HTML documentation containing all Merise sections', () => {
+    const project = useProjectStore.getState().project;
+    const md = exportProjectMarkdown(project);
+    expect(md).toContain('# Gestion de Commandes');
+    expect(md).toContain('## 1. Dictionnaire des données');
+    expect(md).toContain('## 2. Modèle Conceptuel de Données (MCD)');
+    expect(md).toContain('## 3. Modèle Logique de Données (MLD)');
+    expect(md).toContain('## 4. Script SQL (MPD');
+    expect(md).toContain('## 5. Modèle Conceptuel de Communication (MCC)');
+    expect(md).toContain('## 6. Modèle Conceptuel des Traitements (MCT)');
+    expect(md).toContain('## 7. Modèle Organisationnel des Traitements (MOT)');
+
+    const html = exportProjectHtml(project);
+    expect(html).toContain('<!DOCTYPE html>');
+    expect(html).toContain('Gestion de Commandes');
+  });
+});

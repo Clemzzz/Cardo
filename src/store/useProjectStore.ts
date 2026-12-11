@@ -1,0 +1,1083 @@
+import { create } from 'zustand';
+import { createEmptyProject, createId, parseProjectJson, serializeProject } from '../core/persistence';
+import { createSampleProject } from '../core/sampleProject';
+import { transformMcdToMld } from '../core/mcdToMld';
+import { parseSqlToMld } from '../core/sqlToMld';
+import { inferMcdFromMld } from '../core/mldToMcd';
+import { importMctOperationsIntoMot } from '../core/mctToMot';
+import type {
+  CrudOperation,
+  DataDictionaryEntry,
+  LogicalType,
+  MccActor,
+  MccActorKind,
+  MccFlow,
+  McdAssociation,
+  McdConstraint,
+  McdConstraintType,
+  McdEntity,
+  McdInheritance,
+  McdLink,
+  McdNote,
+  MctEvent,
+  MctEventKind,
+  MctOperation,
+  MctSync,
+  MeriseProject,
+  MldIndex,
+  MldTable,
+  MotExecutionMode,
+  MotPhase,
+  MotTask,
+  MotWorkstation,
+  MpdModel,
+  MpdTableOptions,
+  Position,
+  SqlDialect,
+} from '../core/types';
+
+export type ActiveView = 'dictionary' | 'mcd' | 'mld' | 'mpd' | 'mcc' | 'mct' | 'mot';
+
+export type SelectedItemKind =
+  | 'dictionary'
+  | 'mcd-entity'
+  | 'mcd-association'
+  | 'mcd-link'
+  | 'mcd-inheritance'
+  | 'mcd-constraint'
+  | 'mcd-note'
+  | 'mld-table'
+  | 'mcc-actor'
+  | 'mcc-flow'
+  | 'mct-event'
+  | 'mct-sync'
+  | 'mct-operation'
+  | 'mot-task';
+
+export interface SelectedItem {
+  kind: SelectedItemKind;
+  id: string;
+}
+
+const STORAGE_KEY = 'merise-studio:project:v1';
+const MAX_HISTORY = 50;
+
+function loadInitialProject(): MeriseProject {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return createSampleProject();
+  }
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createSampleProject();
+    const parsed = parseProjectJson(raw);
+    return parsed.ok ? parsed.project : createSampleProject();
+  } catch {
+    return createSampleProject();
+  }
+}
+
+function saveToStorage(project: MeriseProject) {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, serializeProject(project));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function cloneProject(p: MeriseProject): MeriseProject {
+  return JSON.parse(JSON.stringify(p)) as MeriseProject;
+}
+
+function toCode(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase() || 'element';
+}
+
+interface ProjectStoreState {
+  project: MeriseProject;
+  past: MeriseProject[];
+  future: MeriseProject[];
+  canUndo: boolean;
+  canRedo: boolean;
+  activeView: ActiveView;
+  selectedItem: SelectedItem | null;
+  theme: 'dark' | 'light';
+
+  setActiveView: (view: ActiveView) => void;
+  setSelectedItem: (item: SelectedItem | null) => void;
+  toggleTheme: () => void;
+  undo: () => void;
+  redo: () => void;
+
+  // Project lifecycle
+  updateMetadata: (patch: Partial<MeriseProject['metadata']>) => void;
+  loadProject: (project: MeriseProject) => void;
+  resetToSample: () => void;
+  resetToEmpty: () => void;
+
+  // Dictionary
+  addDictionaryEntry: (partial?: Partial<DataDictionaryEntry>) => string;
+  updateDictionaryEntry: (id: string, patch: Partial<DataDictionaryEntry>) => void;
+  deleteDictionaryEntry: (id: string) => void;
+  duplicateDictionaryEntry: (id: string) => string | null;
+
+  // MCD
+  addMcdEntity: (name?: string, position?: Position) => string;
+  updateMcdEntity: (id: string, patch: Partial<McdEntity>) => void;
+  deleteMcdEntity: (id: string) => void;
+  addAttributeToMcdEntity: (entityId: string, dictionaryId: string, isIdentifier?: boolean) => void;
+  quickAddAttributeToMcdEntity: (entityId: string, code: string, logicalType: LogicalType, isIdentifier?: boolean) => void;
+  removeAttributeFromMcdEntity: (entityId: string, dictionaryId: string) => void;
+  toggleMcdEntityIdentifier: (entityId: string, dictionaryId: string) => void;
+
+  addMcdAssociation: (name?: string, position?: Position) => string;
+  updateMcdAssociation: (id: string, patch: Partial<McdAssociation>) => void;
+  deleteMcdAssociation: (id: string) => void;
+  addAttributeToMcdAssociation: (assocId: string, dictionaryId: string) => void;
+  removeAttributeFromMcdAssociation: (assocId: string, dictionaryId: string) => void;
+
+  addMcdLink: (entityId: string, associationId: string) => string;
+  updateMcdLink: (id: string, patch: Partial<McdLink>) => void;
+  deleteMcdLink: (id: string) => void;
+
+  addMcdInheritance: (parentEntityId: string, childEntityIds: string[], position?: Position) => string;
+  updateMcdInheritance: (id: string, patch: Partial<McdInheritance>) => void;
+  deleteMcdInheritance: (id: string) => void;
+
+  addMcdConstraint: (type: McdConstraintType, position?: Position) => string;
+  updateMcdConstraint: (id: string, patch: Partial<McdConstraint>) => void;
+  deleteMcdConstraint: (id: string) => void;
+
+  addMcdNote: (text?: string, position?: Position) => string;
+  updateMcdNote: (id: string, patch: Partial<McdNote>) => void;
+  deleteMcdNote: (id: string) => void;
+  applyMcdPositions: (positions: Record<string, Position>) => void;
+
+  // MLD
+  syncMldFromMcd: () => void;
+  addManualMldTable: (name?: string) => string;
+  updateMldTable: (id: string, patch: Partial<MldTable>) => void;
+  deleteMldTable: (id: string) => void;
+  addMldIndex: (tableId: string, index: MldIndex) => void;
+  deleteMldIndex: (tableId: string, indexId: string) => void;
+  applyMldPositions: (positions: Record<string, Position>) => void;
+
+  // MPD & SQL Reverse
+  setMpdDialect: (dialect: SqlDialect) => void;
+  updateMpdOptions: (patch: Partial<MpdModel['options']>) => void;
+  updateMpdTableOptions: (tableId: string, patch: Partial<MpdTableOptions>) => void;
+  importSql: (sql: string, mode: 'replace-data' | 'new-project') => { tableCount: number; warnings: string[] };
+
+  // MCC
+  addMccActor: (name?: string, kind?: MccActorKind, position?: Position) => string;
+  updateMccActor: (id: string, patch: Partial<MccActor>) => void;
+  deleteMccActor: (id: string) => void;
+  addMccFlow: (sourceActorId: string, targetActorId: string, label?: string) => string;
+  updateMccFlow: (id: string, patch: Partial<MccFlow>) => void;
+  deleteMccFlow: (id: string) => void;
+  applyMccPositions: (positions: Record<string, Position>) => void;
+
+  // MCT
+  addMctEvent: (name?: string, kind?: MctEventKind, position?: Position) => string;
+  updateMctEvent: (id: string, patch: Partial<MctEvent>) => void;
+  deleteMctEvent: (id: string) => void;
+  addMctSync: (operationId: string, inputEventIds?: string[], position?: Position) => string;
+  updateMctSync: (id: string, patch: Partial<MctSync>) => void;
+  deleteMctSync: (id: string) => void;
+  addMctOperation: (name?: string, position?: Position) => string;
+  updateMctOperation: (id: string, patch: Partial<MctOperation>) => void;
+  deleteMctOperation: (id: string) => void;
+  applyMctPositions: (positions: Record<string, Position>) => void;
+
+  // MOT
+  importMctToMot: () => void;
+  addMotWorkstation: (name?: string) => string;
+  updateMotWorkstation: (id: string, patch: Partial<MotWorkstation>) => void;
+  deleteMotWorkstation: (id: string) => void;
+  addMotPhase: (periodLabel?: string) => string;
+  updateMotPhase: (id: string, patch: Partial<MotPhase>) => void;
+  deleteMotPhase: (id: string) => void;
+  addMotTask: (phaseId: string, workstationId: string, name?: string, mode?: MotExecutionMode) => string;
+  updateMotTask: (id: string, patch: Partial<MotTask>) => void;
+  deleteMotTask: (id: string) => void;
+  toggleMotCrud: (taskId: string, entityId: string, op: CrudOperation) => void;
+}
+
+export const useProjectStore = create<ProjectStoreState>((set, get) => {
+  function commit(
+    updater: (draft: MeriseProject) => void,
+    options: { markMldStale?: boolean; recordHistory?: boolean } = {}
+  ) {
+    const { markMldStale = false, recordHistory = true } = options;
+    const prev = get().project;
+    const next = cloneProject(prev);
+    updater(next);
+    next.metadata.updatedAt = new Date().toISOString();
+    if (markMldStale) {
+      next.mld.isStale = true;
+    }
+    saveToStorage(next);
+
+    if (recordHistory) {
+      const past = [...get().past, prev].slice(-MAX_HISTORY);
+      set({ project: next, past, future: [], canUndo: true, canRedo: false });
+    } else {
+      set({ project: next });
+    }
+  }
+
+  return {
+    project: loadInitialProject(),
+    past: [],
+    future: [],
+    canUndo: false,
+    canRedo: false,
+    activeView: 'mcd',
+    selectedItem: null,
+    theme: 'dark',
+
+    setActiveView: (activeView) => set({ activeView }),
+    setSelectedItem: (selectedItem) => set({ selectedItem }),
+    toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
+
+    undo: () => {
+      const { past, project, future } = get();
+      if (past.length === 0) return;
+      const previous = past[past.length - 1];
+      const newPast = past.slice(0, -1);
+      const newFuture = [project, ...future].slice(0, MAX_HISTORY);
+      saveToStorage(previous);
+      set({
+        project: previous,
+        past: newPast,
+        future: newFuture,
+        canUndo: newPast.length > 0,
+        canRedo: true,
+      });
+    },
+
+    redo: () => {
+      const { past, project, future } = get();
+      if (future.length === 0) return;
+      const next = future[0];
+      const newFuture = future.slice(1);
+      const newPast = [...past, project].slice(-MAX_HISTORY);
+      saveToStorage(next);
+      set({
+        project: next,
+        past: newPast,
+        future: newFuture,
+        canUndo: true,
+        canRedo: newFuture.length > 0,
+      });
+    },
+
+    updateMetadata: (patch) =>
+      commit((d) => {
+        Object.assign(d.metadata, patch);
+      }),
+
+    loadProject: (project) => {
+      const copy = cloneProject(project);
+      saveToStorage(copy);
+      set({ project: copy, past: [], future: [], canUndo: false, canRedo: false, selectedItem: null });
+    },
+
+    resetToSample: () => {
+      const sample = createSampleProject();
+      saveToStorage(sample);
+      set({ project: sample, past: [], future: [], canUndo: false, canRedo: false, selectedItem: null });
+    },
+
+    resetToEmpty: () => {
+      const empty = createEmptyProject();
+      saveToStorage(empty);
+      set({ project: empty, past: [], future: [], canUndo: false, canRedo: false, selectedItem: null });
+    },
+
+    // Dictionary
+    addDictionaryEntry: (partial) => {
+      const id = createId('dict');
+      commit(
+        (d) => {
+          const idx = d.dictionary.length + 1;
+          d.dictionary.push({
+            id,
+            code: partial?.code ?? `attribut_${idx}`,
+            label: partial?.label ?? `Attribut ${idx}`,
+            logicalType: partial?.logicalType ?? 'VARCHAR',
+            length: partial?.length ?? 100,
+            precision: partial?.precision,
+            nullable: partial?.nullable ?? true,
+            defaultValue: partial?.defaultValue,
+            domain: partial?.domain,
+            comment: partial?.comment,
+          });
+        },
+        { markMldStale: true }
+      );
+      return id;
+    },
+
+    updateDictionaryEntry: (id, patch) =>
+      commit(
+        (d) => {
+          const entry = d.dictionary.find((e) => e.id === id);
+          if (entry) Object.assign(entry, patch);
+        },
+        { markMldStale: true }
+      ),
+
+    deleteDictionaryEntry: (id) =>
+      commit(
+        (d) => {
+          d.dictionary = d.dictionary.filter((e) => e.id !== id);
+          for (const ent of d.mcd.entities) {
+            ent.attributes = ent.attributes.filter((a) => a.dictionaryId !== id);
+          }
+          for (const assoc of d.mcd.associations) {
+            assoc.attributes = assoc.attributes.filter((a) => a.dictionaryId !== id);
+          }
+        },
+        { markMldStale: true }
+      ),
+
+    duplicateDictionaryEntry: (id) => {
+      const orig = get().project.dictionary.find((e) => e.id === id);
+      if (!orig) return null;
+      const newId = createId('dict');
+      commit(
+        (d) => {
+          d.dictionary.push({ ...orig, id: newId, code: `${orig.code}_copie`, label: `${orig.label} (copie)` });
+        },
+        { markMldStale: true }
+      );
+      return newId;
+    },
+
+    // MCD
+    addMcdEntity: (name = 'NouvelleEntite', position) => {
+      const id = createId('ent');
+      const pkDictId = createId('dict');
+      const code = toCode(name);
+      commit(
+        (d) => {
+          const idx = d.mcd.entities.length;
+          d.dictionary.push({
+            id: pkDictId,
+            code: `id_${code}`,
+            label: `Identifiant ${name}`,
+            logicalType: 'INT',
+            nullable: false,
+            domain: 'Identifiant',
+          });
+          d.mcd.entities.push({
+            id,
+            name,
+            code,
+            position: position ?? { x: 100 + (idx % 4) * 260, y: 100 + Math.floor(idx / 4) * 200 },
+            attributes: [{ dictionaryId: pkDictId, isIdentifier: true }],
+            color: '#3b82f6',
+          });
+        },
+        { markMldStale: true }
+      );
+      set({ selectedItem: { kind: 'mcd-entity', id } });
+      return id;
+    },
+
+    updateMcdEntity: (id, patch) =>
+      commit(
+        (d) => {
+          const ent = d.mcd.entities.find((e) => e.id === id);
+          if (ent) Object.assign(ent, patch);
+        },
+        { markMldStale: true }
+      ),
+
+    deleteMcdEntity: (id) => {
+      commit(
+        (d) => {
+          d.mcd.entities = d.mcd.entities.filter((e) => e.id !== id);
+          d.mcd.links = d.mcd.links.filter((l) => l.entityId !== id);
+          d.mcd.inheritances = d.mcd.inheritances
+            .filter((i) => i.parentEntityId !== id)
+            .map((i) => ({ ...i, childEntityIds: i.childEntityIds.filter((c) => c !== id) }))
+            .filter((i) => i.childEntityIds.length > 0);
+          d.mcd.constraints = d.mcd.constraints.map((c) => ({
+            ...c,
+            sourceIds: c.sourceIds.filter((s) => s !== id),
+            targetIds: c.targetIds.filter((t) => t !== id),
+          }));
+        },
+        { markMldStale: true }
+      );
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    addAttributeToMcdEntity: (entityId, dictionaryId, isIdentifier = false) =>
+      commit(
+        (d) => {
+          const ent = d.mcd.entities.find((e) => e.id === entityId);
+          if (ent && !ent.attributes.some((a) => a.dictionaryId === dictionaryId)) {
+            ent.attributes.push({ dictionaryId, isIdentifier });
+          }
+        },
+        { markMldStale: true }
+      ),
+
+    quickAddAttributeToMcdEntity: (entityId, code, logicalType, isIdentifier = false) =>
+      commit(
+        (d) => {
+          const ent = d.mcd.entities.find((e) => e.id === entityId);
+          if (!ent) return;
+          const cleanCode = toCode(code);
+          let dict = d.dictionary.find((e) => e.code === cleanCode);
+          if (!dict) {
+            dict = {
+              id: createId('dict'),
+              code: cleanCode,
+              label: code,
+              logicalType,
+              length: logicalType === 'VARCHAR' ? 100 : logicalType === 'DECIMAL' ? 10 : undefined,
+              precision: logicalType === 'DECIMAL' ? 2 : undefined,
+              nullable: !isIdentifier,
+            };
+            d.dictionary.push(dict);
+          }
+          if (!ent.attributes.some((a) => a.dictionaryId === dict!.id)) {
+            ent.attributes.push({ dictionaryId: dict.id, isIdentifier });
+          }
+        },
+        { markMldStale: true }
+      ),
+
+    removeAttributeFromMcdEntity: (entityId, dictionaryId) =>
+      commit(
+        (d) => {
+          const ent = d.mcd.entities.find((e) => e.id === entityId);
+          if (ent) ent.attributes = ent.attributes.filter((a) => a.dictionaryId !== dictionaryId);
+        },
+        { markMldStale: true }
+      ),
+
+    toggleMcdEntityIdentifier: (entityId, dictionaryId) =>
+      commit(
+        (d) => {
+          const ent = d.mcd.entities.find((e) => e.id === entityId);
+          const attr = ent?.attributes.find((a) => a.dictionaryId === dictionaryId);
+          if (attr) attr.isIdentifier = !attr.isIdentifier;
+        },
+        { markMldStale: true }
+      ),
+
+    addMcdAssociation: (name = 'Associer', position) => {
+      const id = createId('assoc');
+      commit(
+        (d) => {
+          const idx = d.mcd.associations.length;
+          d.mcd.associations.push({
+            id,
+            name,
+            code: toCode(name),
+            position: position ?? { x: 240 + (idx % 3) * 260, y: 240 + Math.floor(idx / 3) * 160 },
+            attributes: [],
+          });
+        },
+        { markMldStale: true }
+      );
+      set({ selectedItem: { kind: 'mcd-association', id } });
+      return id;
+    },
+
+    updateMcdAssociation: (id, patch) =>
+      commit(
+        (d) => {
+          const assoc = d.mcd.associations.find((a) => a.id === id);
+          if (assoc) Object.assign(assoc, patch);
+        },
+        { markMldStale: true }
+      ),
+
+    deleteMcdAssociation: (id) => {
+      commit(
+        (d) => {
+          d.mcd.associations = d.mcd.associations.filter((a) => a.id !== id);
+          d.mcd.links = d.mcd.links.filter((l) => l.associationId !== id);
+          d.mcd.constraints = d.mcd.constraints.filter((c) => c.associationId !== id);
+        },
+        { markMldStale: true }
+      );
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    addAttributeToMcdAssociation: (assocId, dictionaryId) =>
+      commit(
+        (d) => {
+          const assoc = d.mcd.associations.find((a) => a.id === assocId);
+          if (assoc && !assoc.attributes.some((a) => a.dictionaryId === dictionaryId)) {
+            assoc.attributes.push({ dictionaryId, isIdentifier: false });
+          }
+        },
+        { markMldStale: true }
+      ),
+
+    removeAttributeFromMcdAssociation: (assocId, dictionaryId) =>
+      commit(
+        (d) => {
+          const assoc = d.mcd.associations.find((a) => a.id === assocId);
+          if (assoc) assoc.attributes = assoc.attributes.filter((a) => a.dictionaryId !== dictionaryId);
+        },
+        { markMldStale: true }
+      ),
+
+    addMcdLink: (entityId, associationId) => {
+      const id = createId('lnk');
+      commit(
+        (d) => {
+          d.mcd.links.push({
+            id,
+            entityId,
+            associationId,
+            cardinalityMin: '0',
+            cardinalityMax: 'n',
+            isRelativeIdentifier: false,
+          });
+        },
+        { markMldStale: true }
+      );
+      set({ selectedItem: { kind: 'mcd-link', id } });
+      return id;
+    },
+
+    updateMcdLink: (id, patch) =>
+      commit(
+        (d) => {
+          const link = d.mcd.links.find((l) => l.id === id);
+          if (link) Object.assign(link, patch);
+        },
+        { markMldStale: true }
+      ),
+
+    deleteMcdLink: (id) => {
+      commit(
+        (d) => {
+          d.mcd.links = d.mcd.links.filter((l) => l.id !== id);
+        },
+        { markMldStale: true }
+      );
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    addMcdInheritance: (parentEntityId, childEntityIds, position) => {
+      const id = createId('inh');
+      commit(
+        (d) => {
+          d.mcd.inheritances.push({
+            id,
+            parentEntityId,
+            childEntityIds,
+            constraint: 'XT',
+            position: position ?? { x: 200, y: 200 },
+            mappingStrategy: 'table-per-class',
+          });
+        },
+        { markMldStale: true }
+      );
+      set({ selectedItem: { kind: 'mcd-inheritance', id } });
+      return id;
+    },
+
+    updateMcdInheritance: (id, patch) =>
+      commit(
+        (d) => {
+          const inh = d.mcd.inheritances.find((i) => i.id === id);
+          if (inh) Object.assign(inh, patch);
+        },
+        { markMldStale: true }
+      ),
+
+    deleteMcdInheritance: (id) => {
+      commit(
+        (d) => {
+          d.mcd.inheritances = d.mcd.inheritances.filter((i) => i.id !== id);
+        },
+        { markMldStale: true }
+      );
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    addMcdConstraint: (type, position) => {
+      const id = createId('cst');
+      commit(
+        (d) => {
+          d.mcd.constraints.push({
+            id,
+            type,
+            sourceIds: [],
+            targetIds: [],
+            position: position ?? { x: 320, y: 260 },
+            label: `Contrainte ${type}`,
+          });
+        },
+        { markMldStale: true }
+      );
+      set({ selectedItem: { kind: 'mcd-constraint', id } });
+      return id;
+    },
+
+    updateMcdConstraint: (id, patch) =>
+      commit(
+        (d) => {
+          const c = d.mcd.constraints.find((item) => item.id === id);
+          if (c) Object.assign(c, patch);
+        },
+        { markMldStale: true }
+      ),
+
+    deleteMcdConstraint: (id) => {
+      commit(
+        (d) => {
+          d.mcd.constraints = d.mcd.constraints.filter((c) => c.id !== id);
+        },
+        { markMldStale: true }
+      );
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    addMcdNote: (text = 'Note de modélisation...', position) => {
+      const id = createId('note');
+      commit((d) => {
+        d.mcd.notes.push({ id, text, position: position ?? { x: 140, y: 360 } });
+      });
+      set({ selectedItem: { kind: 'mcd-note', id } });
+      return id;
+    },
+
+    updateMcdNote: (id, patch) =>
+      commit((d) => {
+        const n = d.mcd.notes.find((item) => item.id === id);
+        if (n) Object.assign(n, patch);
+      }),
+
+    deleteMcdNote: (id) => {
+      commit((d) => {
+        d.mcd.notes = d.mcd.notes.filter((n) => n.id !== id);
+      });
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    applyMcdPositions: (positions) =>
+      commit(
+        (d) => {
+          for (const e of d.mcd.entities) if (positions[e.id]) e.position = positions[e.id];
+          for (const a of d.mcd.associations) if (positions[a.id]) a.position = positions[a.id];
+          for (const i of d.mcd.inheritances) if (positions[i.id]) i.position = positions[i.id];
+          for (const c of d.mcd.constraints) if (positions[c.id]) c.position = positions[c.id];
+          for (const n of d.mcd.notes) if (positions[n.id]) n.position = positions[n.id];
+        },
+        { recordHistory: false }
+      ),
+
+    // MLD
+    syncMldFromMcd: () =>
+      commit((d) => {
+        d.mld = transformMcdToMld(d.mcd, d.dictionary, d.mld);
+      }),
+
+    addManualMldTable: (name = 'table_manuelle') => {
+      const id = createId('tbl_man');
+      commit((d) => {
+        d.mld.tables.push({
+          id,
+          name: toCode(name),
+          sourceKind: 'manual',
+          position: { x: 120 + d.mld.tables.length * 40, y: 120 },
+          columns: [
+            {
+              id: createId('col'),
+              name: `id_${toCode(name)}`,
+              logicalType: 'INT',
+              isPrimaryKey: true,
+              isForeignKey: false,
+              isUnique: false,
+              nullable: false,
+            },
+          ],
+          indexes: [],
+          uniqueConstraints: [],
+        });
+      });
+      set({ selectedItem: { kind: 'mld-table', id } });
+      return id;
+    },
+
+    updateMldTable: (id, patch) =>
+      commit((d) => {
+        const tbl = d.mld.tables.find((t) => t.id === id);
+        if (!tbl) return;
+        Object.assign(tbl, patch);
+        if (patch.position) {
+          d.mld.manualOverrides[id] = {
+            ...d.mld.manualOverrides[id],
+            position: { ...patch.position },
+          };
+        }
+        if (patch.columns) {
+          const fkActions: Record<string, { onDelete?: any; onUpdate?: any }> = {};
+          for (const c of tbl.columns) {
+            if (c.isForeignKey && c.references) {
+              fkActions[c.name] = { onDelete: c.references.onDelete, onUpdate: c.references.onUpdate };
+            }
+          }
+          d.mld.manualOverrides[id] = { ...d.mld.manualOverrides[id], fkActions };
+        }
+      }),
+
+    deleteMldTable: (id) => {
+      commit((d) => {
+        d.mld.tables = d.mld.tables.filter((t) => t.id !== id);
+        delete d.mld.manualOverrides[id];
+      });
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    addMldIndex: (tableId, index) =>
+      commit((d) => {
+        const tbl = d.mld.tables.find((t) => t.id === tableId);
+        if (!tbl) return;
+        tbl.indexes.push(index);
+        d.mld.manualOverrides[tableId] = {
+          ...d.mld.manualOverrides[tableId],
+          indexes: tbl.indexes.map((i) => ({ ...i })),
+        };
+      }),
+
+    deleteMldIndex: (tableId, indexId) =>
+      commit((d) => {
+        const tbl = d.mld.tables.find((t) => t.id === tableId);
+        if (!tbl) return;
+        tbl.indexes = tbl.indexes.filter((i) => i.id !== indexId);
+        d.mld.manualOverrides[tableId] = {
+          ...d.mld.manualOverrides[tableId],
+          indexes: tbl.indexes.map((i) => ({ ...i })),
+        };
+      }),
+
+    applyMldPositions: (positions) =>
+      commit(
+        (d) => {
+          for (const t of d.mld.tables) {
+            if (positions[t.id]) {
+              t.position = positions[t.id];
+              d.mld.manualOverrides[t.id] = { ...d.mld.manualOverrides[t.id], position: positions[t.id] };
+            }
+          }
+        },
+        { recordHistory: false }
+      ),
+
+    // MPD & SQL Reverse
+    setMpdDialect: (dialect) =>
+      commit((d) => {
+        d.mpd.dialect = dialect;
+      }),
+
+    updateMpdOptions: (patch) =>
+      commit((d) => {
+        Object.assign(d.mpd.options, patch);
+      }),
+
+    updateMpdTableOptions: (tableId, patch) =>
+      commit((d) => {
+        d.mpd.tableOptions[tableId] = { ...d.mpd.tableOptions[tableId], ...patch };
+      }),
+
+    importSql: (sql, mode) => {
+      const { mld, warnings } = parseSqlToMld(sql);
+      const { mcd, dictionary } = inferMcdFromMld(mld);
+      commit((d) => {
+        if (mode === 'new-project') {
+          const fresh = createEmptyProject('Projet importé SQL');
+          fresh.dictionary = dictionary;
+          fresh.mcd = mcd;
+          fresh.mld = mld;
+          Object.assign(d, fresh);
+        } else {
+          d.dictionary = dictionary;
+          d.mcd = mcd;
+          d.mld = mld;
+        }
+      });
+      set({ selectedItem: null });
+      return { tableCount: mld.tables.length, warnings };
+    },
+
+    // MCC
+    addMccActor: (name = 'Acteur', kind = 'internal', position) => {
+      const id = createId('act');
+      commit((d) => {
+        const idx = d.mcc.actors.length;
+        d.mcc.actors.push({
+          id,
+          name,
+          kind,
+          position: position ?? { x: 100 + idx * 260, y: 160 },
+        });
+      });
+      set({ selectedItem: { kind: 'mcc-actor', id } });
+      return id;
+    },
+
+    updateMccActor: (id, patch) =>
+      commit((d) => {
+        const act = d.mcc.actors.find((a) => a.id === id);
+        if (act) Object.assign(act, patch);
+      }),
+
+    deleteMccActor: (id) => {
+      commit((d) => {
+        d.mcc.actors = d.mcc.actors.filter((a) => a.id !== id);
+        d.mcc.flows = d.mcc.flows.filter((f) => f.sourceActorId !== id && f.targetActorId !== id);
+      });
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    addMccFlow: (sourceActorId, targetActorId, label = 'Nouveau flux') => {
+      const id = createId('flw');
+      commit((d) => {
+        d.mcc.flows.push({
+          id,
+          number: `F${d.mcc.flows.length + 1}`,
+          label,
+          sourceActorId,
+          targetActorId,
+        });
+      });
+      set({ selectedItem: { kind: 'mcc-flow', id } });
+      return id;
+    },
+
+    updateMccFlow: (id, patch) =>
+      commit((d) => {
+        const f = d.mcc.flows.find((fl) => fl.id === id);
+        if (f) Object.assign(f, patch);
+      }),
+
+    deleteMccFlow: (id) => {
+      commit((d) => {
+        d.mcc.flows = d.mcc.flows.filter((f) => f.id !== id);
+      });
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    applyMccPositions: (positions) =>
+      commit(
+        (d) => {
+          for (const a of d.mcc.actors) if (positions[a.id]) a.position = positions[a.id];
+        },
+        { recordHistory: false }
+      ),
+
+    // MCT
+    addMctEvent: (name = 'Nouvel événement', kind = 'trigger', position) => {
+      const id = createId('evt');
+      commit((d) => {
+        const idx = d.mct.events.length;
+        d.mct.events.push({
+          id,
+          name,
+          kind,
+          position: position ?? { x: 100 + (idx % 3) * 260, y: kind === 'result' ? 380 : 60 },
+        });
+      });
+      set({ selectedItem: { kind: 'mct-event', id } });
+      return id;
+    },
+
+    updateMctEvent: (id, patch) =>
+      commit((d) => {
+        const ev = d.mct.events.find((e) => e.id === id);
+        if (ev) Object.assign(ev, patch);
+      }),
+
+    deleteMctEvent: (id) => {
+      commit((d) => {
+        d.mct.events = d.mct.events.filter((e) => e.id !== id);
+        for (const s of d.mct.syncs) s.inputEventIds = s.inputEventIds.filter((eid) => eid !== id);
+        for (const op of d.mct.operations) {
+          for (const r of op.emissionRules) r.resultEventIds = r.resultEventIds.filter((eid) => eid !== id);
+        }
+      });
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    addMctSync: (operationId, inputEventIds = [], position) => {
+      const id = createId('sync');
+      commit((d) => {
+        d.mct.syncs.push({
+          id,
+          expression: 'a ET b',
+          inputEventIds,
+          operationId,
+          position: position ?? { x: 260, y: 160 },
+        });
+      });
+      set({ selectedItem: { kind: 'mct-sync', id } });
+      return id;
+    },
+
+    updateMctSync: (id, patch) =>
+      commit((d) => {
+        const s = d.mct.syncs.find((sy) => sy.id === id);
+        if (s) Object.assign(s, patch);
+      }),
+
+    deleteMctSync: (id) => {
+      commit((d) => {
+        d.mct.syncs = d.mct.syncs.filter((s) => s.id !== id);
+      });
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    addMctOperation: (name = 'Nouvelle opération', position) => {
+      const id = createId('op');
+      commit((d) => {
+        const idx = d.mct.operations.length;
+        d.mct.operations.push({
+          id,
+          name,
+          actions: ['Action principale'],
+          emissionRules: [{ id: createId('rule'), condition: 'Toujours', resultEventIds: [] }],
+          position: position ?? { x: 220 + idx * 280, y: 240 },
+        });
+      });
+      set({ selectedItem: { kind: 'mct-operation', id } });
+      return id;
+    },
+
+    updateMctOperation: (id, patch) =>
+      commit((d) => {
+        const op = d.mct.operations.find((o) => o.id === id);
+        if (op) Object.assign(op, patch);
+      }),
+
+    deleteMctOperation: (id) => {
+      commit((d) => {
+        d.mct.operations = d.mct.operations.filter((o) => o.id !== id);
+        d.mct.syncs = d.mct.syncs.filter((s) => s.operationId !== id);
+      });
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    applyMctPositions: (positions) =>
+      commit(
+        (d) => {
+          for (const e of d.mct.events) if (positions[e.id]) e.position = positions[e.id];
+          for (const s of d.mct.syncs) if (positions[s.id]) s.position = positions[s.id];
+          for (const o of d.mct.operations) if (positions[o.id]) o.position = positions[o.id];
+        },
+        { recordHistory: false }
+      ),
+
+    // MOT
+    importMctToMot: () =>
+      commit((d) => {
+        d.mot = importMctOperationsIntoMot(d.mct, d.mot);
+      }),
+
+    addMotWorkstation: (name = 'Nouveau poste') => {
+      const id = createId('ws');
+      commit((d) => {
+        d.mot.workstations.push({ id, name, order: d.mot.workstations.length });
+      });
+      return id;
+    },
+
+    updateMotWorkstation: (id, patch) =>
+      commit((d) => {
+        const ws = d.mot.workstations.find((w) => w.id === id);
+        if (ws) Object.assign(ws, patch);
+      }),
+
+    deleteMotWorkstation: (id) =>
+      commit((d) => {
+        d.mot.workstations = d.mot.workstations.filter((w) => w.id !== id);
+      }),
+
+    addMotPhase: (periodLabel = 'Nouvelle période') => {
+      const id = createId('ph');
+      commit((d) => {
+        d.mot.phases.push({ id, periodLabel, order: d.mot.phases.length });
+      });
+      return id;
+    },
+
+    updateMotPhase: (id, patch) =>
+      commit((d) => {
+        const ph = d.mot.phases.find((p) => p.id === id);
+        if (ph) Object.assign(ph, patch);
+      }),
+
+    deleteMotPhase: (id) =>
+      commit((d) => {
+        d.mot.phases = d.mot.phases.filter((p) => p.id !== id);
+      }),
+
+    addMotTask: (phaseId, workstationId, name = 'Nouvelle tâche', mode = 'manual') => {
+      const id = createId('task');
+      commit((d) => {
+        d.mot.tasks.push({
+          id,
+          phaseId,
+          workstationId,
+          name,
+          mode,
+          actions: [],
+          emissionRules: [{ id: createId('rule'), condition: 'Toujours', resultEventIds: [] }],
+          triggerEvents: [],
+          resultEvents: [],
+          crudLinks: [],
+        });
+      });
+      set({ selectedItem: { kind: 'mot-task', id } });
+      return id;
+    },
+
+    updateMotTask: (id, patch) =>
+      commit((d) => {
+        const t = d.mot.tasks.find((item) => item.id === id);
+        if (t) Object.assign(t, patch);
+      }),
+
+    deleteMotTask: (id) => {
+      commit((d) => {
+        d.mot.tasks = d.mot.tasks.filter((t) => t.id !== id);
+      });
+      if (get().selectedItem?.id === id) set({ selectedItem: null });
+    },
+
+    toggleMotCrud: (taskId, entityId, op) =>
+      commit((d) => {
+        const task = d.mot.tasks.find((t) => t.id === taskId);
+        if (!task) return;
+        let link = task.crudLinks.find((c) => c.entityId === entityId);
+        if (!link) {
+          link = { entityId, ops: [op] };
+          task.crudLinks.push(link);
+        } else if (link.ops.includes(op)) {
+          link.ops = link.ops.filter((o) => o !== op);
+          if (link.ops.length === 0) {
+            task.crudLinks = task.crudLinks.filter((c) => c.entityId !== entityId);
+          }
+        } else {
+          link.ops.push(op);
+        }
+      }),
+  };
+});
