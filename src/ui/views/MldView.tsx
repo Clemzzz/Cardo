@@ -6,18 +6,20 @@ import {
   MiniMap,
   Panel,
   MarkerType,
+  ConnectionMode,
   type Node,
   type Edge,
+  type Connection,
   type NodeChange,
   BackgroundVariant,
 } from '@xyflow/react';
 import { LayoutDashboard, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mldNodeTypes } from '../canvas/mldNodes';
-import { computeAutoLayout } from '../utils/layout';
+import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 
 export function MldView() {
-  const { project, theme, selectedItem, setSelectedItem, syncMldFromMcd, applyMldPositions } = useProjectStore();
+  const { project, theme, selectedItem, setSelectedItem, syncMldFromMcd, applyMldPositions, updateMldTable } = useProjectStore();
   const isDark = theme === 'dark';
 
   const nodes: Node[] = useMemo(
@@ -34,24 +36,54 @@ export function MldView() {
 
   const edges: Edge[] = useMemo(() => {
     const list: Edge[] = [];
+    const posMap = new Map(project.mld.tables.map((t) => [t.id, t.position]));
     for (const t of project.mld.tables) {
       for (const c of t.columns) {
         if (c.isForeignKey && c.references) {
+          const pSrc = posMap.get(t.id) ?? { x: 0, y: 0 };
+          const pTgt = posMap.get(c.references.tableId) ?? { x: 0, y: 0 };
+          const smart = pickSmartHandles(pSrc, pTgt);
           list.push({
-            id: `fk_${t.id}_${c.id}`,
+            id: `fk__${t.id}__${c.id}`,
             source: t.id,
             target: c.references.tableId,
+            sourceHandle: c.references.sourceHandle ?? smart.aHandle,
+            targetHandle: c.references.targetHandle ?? smart.bHandle,
             label: c.name,
-            markerEnd: { type: MarkerType.ArrowClosed, color: '#38bdf8' },
-            style: { stroke: '#38bdf8', strokeWidth: 1.75 },
-            labelStyle: { fill: isDark ? '#cbd5e1' : '#334155', fontSize: 10 },
-            labelBgStyle: { fill: isDark ? '#0f172a' : '#f8fafc', fillOpacity: 0.85 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: '#0071E3' },
+            style: { stroke: '#0071E3', strokeWidth: 1.75 },
+            labelStyle: { fill: isDark ? '#e2e8f0' : '#1D1D1F', fontSize: 10 },
+            labelBgStyle: { fill: isDark ? '#1C1C1E' : '#F5F5F7', fillOpacity: 0.9 },
           });
         }
       }
     }
     return list;
   }, [project.mld.tables, isDark]);
+
+  const onReconnect = useCallback(
+    (oldEdge: Edge, newConnection: Connection) => {
+      const parts = oldEdge.id.split('__');
+      if (parts.length !== 3) return;
+      const [, tableId, colId] = parts;
+      const tbl = project.mld.tables.find((t) => t.id === tableId);
+      if (!tbl || newConnection.source !== tableId || newConnection.target !== oldEdge.target) return;
+      const updatedCols = tbl.columns.map((c) =>
+        c.id === colId && c.references
+          ? {
+              ...c,
+              references: {
+                ...c.references,
+                sourceHandle: newConnection.sourceHandle ?? undefined,
+                targetHandle: newConnection.targetHandle ?? undefined,
+              },
+            }
+          : c
+      );
+      updateMldTable(tableId, { columns: updatedCols });
+    },
+    [project.mld.tables, updateMldTable]
+  );
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
@@ -79,7 +111,10 @@ export function MldView() {
         nodes={nodes}
         edges={edges}
         nodeTypes={mldNodeTypes}
+        connectionMode={ConnectionMode.Loose}
+        edgesReconnectable
         onNodesChange={onNodesChange}
+        onReconnect={onReconnect}
         onNodeClick={(_, node) => setSelectedItem({ kind: 'mld-table', id: node.id })}
         onPaneClick={() => setSelectedItem(null)}
         fitView

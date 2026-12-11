@@ -16,7 +16,7 @@ import {
 import { LayoutDashboard } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mccNodeTypes } from '../canvas/mccNodes';
-import { computeAutoLayout } from '../utils/layout';
+import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 
 export function MccView() {
   const { project, theme, selectedItem, setSelectedItem, addMccFlow, updateMccFlow, applyMccPositions } = useProjectStore();
@@ -34,26 +34,30 @@ export function MccView() {
     [project.mcc.actors, selectedItem, isDark]
   );
 
-  const edges: Edge[] = useMemo(
-    () =>
-      project.mcc.flows.map((f) => ({
+  const edges: Edge[] = useMemo(() => {
+    const posMap = new Map(project.mcc.actors.map((a) => [a.id, a.position]));
+    return project.mcc.flows.map((f) => {
+      const pSrc = posMap.get(f.sourceActorId) ?? { x: 0, y: 0 };
+      const pTgt = posMap.get(f.targetActorId) ?? { x: 0, y: 0 };
+      const smart = pickSmartHandles(pSrc, pTgt);
+      return {
         id: f.id,
         source: f.sourceActorId,
         target: f.targetActorId,
-        sourceHandle: f.sourceHandle,
-        targetHandle: f.targetHandle,
+        sourceHandle: f.sourceHandle ?? smart.aHandle,
+        targetHandle: f.targetHandle ?? smart.bHandle,
         label: `${f.number} : ${f.label}`,
         selected: selectedItem?.id === f.id,
-        markerEnd: { type: MarkerType.ArrowClosed, color: selectedItem?.id === f.id ? '#38bdf8' : '#10b981' },
+        markerEnd: { type: MarkerType.ArrowClosed, color: selectedItem?.id === f.id ? '#0071E3' : '#34C759' },
         style: {
-          stroke: selectedItem?.id === f.id ? '#38bdf8' : '#10b981',
+          stroke: selectedItem?.id === f.id ? '#0071E3' : '#34C759',
           strokeWidth: selectedItem?.id === f.id ? 2.5 : 1.75,
         },
-        labelStyle: { fill: isDark ? '#e2e8f0' : '#0f172a', fontSize: 11, fontWeight: 600 },
-        labelBgStyle: { fill: isDark ? '#0f172a' : '#f8fafc', fillOpacity: 0.9 },
-      })),
-    [project.mcc.flows, selectedItem, isDark]
-  );
+        labelStyle: { fill: isDark ? '#e2e8f0' : '#1D1D1F', fontSize: 11, fontWeight: 600 },
+        labelBgStyle: { fill: isDark ? '#1C1C1E' : '#F5F5F7', fillOpacity: 0.9 },
+      };
+    });
+  }, [project.mcc.actors, project.mcc.flows, selectedItem, isDark]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {

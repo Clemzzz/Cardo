@@ -15,17 +15,7 @@ import {
 import { LayoutDashboard, RefreshCw } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mcdNodeTypes } from '../canvas/mcdNodes';
-import { computeAutoLayout } from '../utils/layout';
-import type { Position } from '../../core/types';
-
-function pickSmartHandles(a: Position, b: Position): { aHandle: string; bHandle: string } {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  if (Math.abs(dx) >= Math.abs(dy)) {
-    return dx >= 0 ? { aHandle: 'right', bHandle: 'left' } : { aHandle: 'left', bHandle: 'right' };
-  }
-  return dy >= 0 ? { aHandle: 'bottom', bHandle: 'top' } : { aHandle: 'top', bHandle: 'bottom' };
-}
+import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 
 export function McdView() {
   const {
@@ -133,17 +123,25 @@ export function McdView() {
     }
 
     for (const inh of project.mcd.inheritances) {
+      const pParent = entPos.get(inh.parentEntityId) ?? { x: 0, y: 0 };
+      const smartParent = pickSmartHandles(pParent, inh.position);
       list.push({
         id: `edge_inh_parent_${inh.id}`,
         source: inh.parentEntityId,
         target: inh.id,
+        sourceHandle: smartParent.aHandle,
+        targetHandle: smartParent.bHandle,
         style: { stroke: '#6366f1', strokeWidth: 2 },
       });
       for (const cid of inh.childEntityIds) {
+        const pChild = entPos.get(cid) ?? { x: 0, y: 0 };
+        const smartChild = pickSmartHandles(inh.position, pChild);
         list.push({
           id: `edge_inh_child_${inh.id}_${cid}`,
           source: inh.id,
           target: cid,
+          sourceHandle: smartChild.aHandle,
+          targetHandle: smartChild.bHandle,
           style: { stroke: '#6366f1', strokeWidth: 2, strokeDasharray: '4 3' },
         });
       }

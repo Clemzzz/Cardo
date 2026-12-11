@@ -129,6 +129,8 @@ export interface MldForeignKeyRef {
   columnId: string;
   onDelete?: FkAction;
   onUpdate?: FkAction;
+  sourceHandle?: string;
+  targetHandle?: string;
 }
 
 export interface MldColumn {

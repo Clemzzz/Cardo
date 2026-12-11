@@ -103,7 +103,10 @@ export function McdInheritanceNode({ data, selected }: NodeProps) {
 
   return (
     <div className={`relative flex flex-col items-center justify-center ${selected ? 'scale-110' : ''}`}>
-      <Handle type="target" position={RFPosition.Top} className="!bg-[#86868B] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Right} id="right" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Left} id="left" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
       <svg width="46" height="40" viewBox="0 0 46 40">
         <polygon
           points="23,3 43,37 3,37"
@@ -122,7 +125,6 @@ export function McdInheritanceNode({ data, selected }: NodeProps) {
           {label}
         </text>
       </svg>
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-[#86868B] !border-white !w-2 !h-2" />
     </div>
   );
 }
@@ -140,9 +142,11 @@ export function McdConstraintNode({ data, selected }: NodeProps) {
       }`}
       title={constraint.label}
     >
-      <Handle type="target" position={RFPosition.Top} className="!bg-[#86868B] !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Right} id="right" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Left} id="left" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
       {constraint.type}
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-[#86868B] !w-2 !h-2" />
     </div>
   );
 }

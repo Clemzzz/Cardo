@@ -42,3 +42,12 @@ export function computeAutoLayout(
   }
   return positions;
 }
+
+export function pickSmartHandles(a: Position, b: Position): { aHandle: string; bHandle: string } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0 ? { aHandle: 'right', bHandle: 'left' } : { aHandle: 'left', bHandle: 'right' };
+  }
+  return dy >= 0 ? { aHandle: 'bottom', bHandle: 'top' } : { aHandle: 'top', bHandle: 'bottom' };
+}

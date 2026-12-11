@@ -17,9 +17,11 @@ export function MctEventNode({ data, selected }: NodeProps) {
               : 'border-amber-500/35 bg-white text-[#1D1D1F]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Top} className="!bg-[#86868B] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Right} id="right" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Left} id="left" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
       <div className="font-medium">{event.name}</div>
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-[#86868B] !border-white !w-2 !h-2" />
     </div>
   );
 }
@@ -36,9 +38,11 @@ export function MctSyncNode({ data, selected }: NodeProps) {
             : 'border-black/[0.12] bg-[#F5F5F7] text-[#1D1D1F]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Top} className="!bg-[#86868B] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Right} id="right" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Left} id="left" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
       {sync.expression}
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-[#86868B] !border-white !w-2 !h-2" />
     </div>
   );
 }
@@ -55,7 +59,10 @@ export function MctOperationNode({ data, selected }: NodeProps) {
             : 'border-black/[0.09] bg-white text-[#1D1D1F]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Top} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Right} id="right" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Left} id="left" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
       <div
         className={`px-3.5 py-2 font-semibold text-center border-b ${
           isDark ? 'bg-[#3A3A3C] border-white/10 text-white' : 'bg-[#FBFBFD] border-black/[0.06] text-[#1D1D1F]'
@@ -92,7 +99,6 @@ export function MctOperationNode({ data, selected }: NodeProps) {
           ))
         )}
       </div>
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-emerald-500 !border-white !w-2 !h-2" />
     </div>
   );
 }

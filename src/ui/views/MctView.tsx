@@ -6,6 +6,7 @@ import {
   MiniMap,
   Panel,
   MarkerType,
+  ConnectionMode,
   type Node,
   type Edge,
   type Connection,
@@ -15,7 +16,7 @@ import {
 import { LayoutDashboard } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mctNodeTypes } from '../canvas/mctNodes';
-import { computeAutoLayout } from '../utils/layout';
+import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 
 export function MctView() {
   const {
@@ -63,38 +64,52 @@ export function MctView() {
 
   const edges: Edge[] = useMemo(() => {
     const list: Edge[] = [];
+    const posMap = new Map<string, { x: number; y: number }>();
+    for (const e of project.mct.events) posMap.set(e.id, e.position);
+    for (const s of project.mct.syncs) posMap.set(s.id, s.position);
+    for (const o of project.mct.operations) posMap.set(o.id, o.position);
+
     for (const sy of project.mct.syncs) {
       for (const eid of sy.inputEventIds) {
+        const smart = pickSmartHandles(posMap.get(eid) ?? { x: 0, y: 0 }, sy.position);
         list.push({
           id: `e_ev_sy_${eid}_${sy.id}`,
           source: eid,
           target: sy.id,
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#a78bfa' },
-          style: { stroke: '#a78bfa', strokeWidth: 1.75 },
+          sourceHandle: smart.aHandle,
+          targetHandle: smart.bHandle,
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#5856D6' },
+          style: { stroke: '#5856D6', strokeWidth: 1.75 },
         });
       }
       if (sy.operationId) {
+        const smart = pickSmartHandles(sy.position, posMap.get(sy.operationId) ?? { x: 0, y: 0 });
         list.push({
           id: `e_sy_op_${sy.id}_${sy.operationId}`,
           source: sy.id,
           target: sy.operationId,
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#3b82f6' },
-          style: { stroke: '#3b82f6', strokeWidth: 2 },
+          sourceHandle: smart.aHandle,
+          targetHandle: smart.bHandle,
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#0071E3' },
+          style: { stroke: '#0071E3', strokeWidth: 2 },
         });
       }
     }
     for (const op of project.mct.operations) {
       for (const r of op.emissionRules) {
         for (const resId of r.resultEventIds) {
+          const smart = pickSmartHandles(op.position, posMap.get(resId) ?? { x: 0, y: 0 });
           list.push({
             id: `e_op_ev_${op.id}_${r.id}_${resId}`,
             source: op.id,
             target: resId,
+            sourceHandle: smart.aHandle,
+            targetHandle: smart.bHandle,
             label: r.condition,
-            markerEnd: { type: MarkerType.ArrowClosed, color: '#10b981' },
-            style: { stroke: '#10b981', strokeWidth: 1.75 },
-            labelStyle: { fill: isDark ? '#e2e8f0' : '#0f172a', fontSize: 10 },
-            labelBgStyle: { fill: isDark ? '#0f172a' : '#f8fafc', fillOpacity: 0.9 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: '#34C759' },
+            style: { stroke: '#34C759', strokeWidth: 1.75 },
+            labelStyle: { fill: isDark ? '#e2e8f0' : '#1D1D1F', fontSize: 10 },
+            labelBgStyle: { fill: isDark ? '#1C1C1E' : '#F5F5F7', fillOpacity: 0.9 },
           });
         }
       }
@@ -152,6 +167,7 @@ export function MctView() {
         nodes={nodes}
         edges={edges}
         nodeTypes={mctNodeTypes}
+        connectionMode={ConnectionMode.Loose}
         onNodesChange={onNodesChange}
         onConnect={onConnect}
         onNodeClick={(_, n) => {
