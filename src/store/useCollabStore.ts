@@ -35,6 +35,17 @@ export type CollabStatus = 'disconnected' | 'connecting' | 'connected' | 'reconn
 const NAME_STORAGE_KEY = 'merise-studio:collab-name';
 const COLOR_STORAGE_KEY = 'merise-studio:collab-color';
 const SERVER_STORAGE_KEY = 'merise-studio:collab-server';
+const HOST_TOKEN_PREFIX = 'merise-studio:collab-host:';
+
+function getStoredHostToken(roomId: string): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(`${HOST_TOKEN_PREFIX}${roomId}`);
+}
+
+function saveStoredHostToken(roomId: string, token: string) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(`${HOST_TOKEN_PREFIX}${roomId}`, token);
+}
 
 function loadStoredName(): string {
   if (typeof window === 'undefined') return 'Étudiant';
@@ -129,11 +140,14 @@ interface CollabStoreState {
   status: CollabStatus;
   roomId: string | null;
   clientId: string | null;
+  isHost: boolean;
+  hostClientId: string | null;
   userName: string;
   userColor: string;
   serverUrl: string;
   peers: CollabPeer[];
   error: string | null;
+  kickedNotice: string | null;
 
   setUserName: (name: string) => void;
   setUserColor: (color: string) => void;
@@ -141,6 +155,8 @@ interface CollabStoreState {
   joinRoom: (roomId: string) => void;
   createAndJoinRoom: () => string;
   leaveRoom: () => void;
+  kickPeer: (targetClientId: string) => void;
+  clearKickedNotice: () => void;
   broadcastCursor: (cursor: { x: number; y: number } | null) => void;
   broadcastAwareness: () => void;
 }
@@ -168,12 +184,15 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
     if (!cleanRoom) return;
 
     const baseUrl = get().serverUrl.replace(/\/$/, '') || getDefaultWsBaseUrl();
-    const wsUrl = `${baseUrl}/${encodeURIComponent(cleanRoom)}`;
+    const storedHostToken = getStoredHostToken(cleanRoom);
+    const tokenQuery = storedHostToken ? `?hostToken=${encodeURIComponent(storedHostToken)}` : '';
+    const wsUrl = `${baseUrl}/${encodeURIComponent(cleanRoom)}${tokenQuery}`;
 
     set({
       roomId: cleanRoom,
       status: attempt > 0 ? 'reconnecting' : 'connecting',
       error: null,
+      kickedNotice: null,
     });
 
     const doc = new Y.Doc();
@@ -249,14 +268,48 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
           }
         });
 
+        if (msg.hostToken && typeof msg.hostToken === 'string') {
+          saveStoredHostToken(cleanRoom, msg.hostToken);
+        }
+
         set({
           status: 'connected',
           clientId: msg.clientId ?? null,
+          isHost: Boolean(msg.isHost),
+          hostClientId: msg.hostClientId ?? null,
           peers: Array.isArray(msg.peers) ? msg.peers : [],
           error: null,
         });
 
         sendAwareness(null);
+        return;
+      }
+
+      if (msg.type === 'host-changed') {
+        set((s) => ({
+          hostClientId: msg.hostClientId ?? null,
+          isHost: Boolean(msg.hostClientId && msg.hostClientId === s.clientId),
+        }));
+        return;
+      }
+
+      if (msg.type === 'kicked') {
+        cleanupRuntime(false);
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('room');
+          window.history.replaceState({}, '', url.toString());
+        }
+        set({
+          status: 'disconnected',
+          roomId: null,
+          clientId: null,
+          isHost: false,
+          hostClientId: null,
+          peers: [],
+          error: null,
+          kickedNotice: msg.reason || "Vous avez été expulsé de la session par l'hôte.",
+        });
         return;
       }
 
@@ -324,11 +377,14 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
     status: 'disconnected',
     roomId: null,
     clientId: null,
+    isHost: false,
+    hostClientId: null,
     userName: loadStoredName(),
     userColor: loadStoredColor(),
     serverUrl: getDefaultWsBaseUrl(),
     peers: [],
     error: null,
+    kickedNotice: null,
 
     setUserName: (name) => {
       if (typeof window !== 'undefined') window.localStorage.setItem(NAME_STORAGE_KEY, name);
@@ -375,8 +431,25 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
         url.searchParams.delete('room');
         window.history.replaceState({}, '', url.toString());
       }
-      set({ status: 'disconnected', roomId: null, clientId: null, peers: [], error: null });
+      set({
+        status: 'disconnected',
+        roomId: null,
+        clientId: null,
+        isHost: false,
+        hostClientId: null,
+        peers: [],
+        error: null,
+      });
     },
+
+    kickPeer: (targetClientId) => {
+      if (!get().isHost) return;
+      if (activeSocket && activeSocket.readyState === WebSocket.OPEN) {
+        activeSocket.send(JSON.stringify({ type: 'kick', targetClientId }));
+      }
+    },
+
+    clearKickedNotice: () => set({ kickedNotice: null }),
 
     broadcastCursor: (cursor) => {
       const now = Date.now();

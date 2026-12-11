@@ -32,7 +32,7 @@ const MIME_TYPES = {
   '.woff': 'font/woff',
 };
 
-/** @type {Map<string, { doc: Y.Doc, clients: Map<string, { ws: import('ws').WebSocket, awareness: any }>, saveTimer: NodeJS.Timeout | null }>} */
+/** @type {Map<string, { doc: Y.Doc, hostClientId: string | null, hostToken: string | null, clients: Map<string, { ws: import('ws').WebSocket, awareness: any }>, saveTimer: NodeJS.Timeout | null }>} */
 const rooms = new Map();
 
 function sanitizeRoomId(raw) {
@@ -64,7 +64,7 @@ function getOrCreateRoom(roomId) {
     console.warn(`[collab] Could not load room "${roomId}" from disk:`, err.message);
   }
 
-  room = { doc, clients: new Map(), saveTimer: null };
+  room = { doc, hostClientId: null, hostToken: null, clients: new Map(), saveTimer: null };
   rooms.set(roomId, room);
   return room;
 }
@@ -140,17 +140,32 @@ server.on('upgrade', (request, socket, head) => {
 
   const parts = url.pathname.replace(/^\/ws\/?/, '').split('/').filter(Boolean);
   const roomId = sanitizeRoomId(parts[0] || url.searchParams.get('room') || 'default');
+  const providedHostToken = url.searchParams.get('hostToken') || null;
 
   wss.handleUpgrade(request, socket, head, (ws) => {
-    wss.emit('connection', ws, request, roomId);
+    wss.emit('connection', ws, request, roomId, providedHostToken);
   });
 });
 
-wss.on('connection', (ws, _request, roomId) => {
+wss.on('connection', (ws, _request, roomId, providedHostToken) => {
   const room = getOrCreateRoom(roomId);
   const clientId = crypto.randomUUID().slice(0, 12);
 
   room.clients.set(clientId, { ws, awareness: null });
+
+  // Assign host: either the room has no host yet, or the returning host presents the matching hostToken
+  let issuedHostToken = null;
+  if (!room.hostToken) {
+    room.hostToken = crypto.randomBytes(16).toString('hex');
+    room.hostClientId = clientId;
+    issuedHostToken = room.hostToken;
+  } else if (providedHostToken && providedHostToken === room.hostToken) {
+    room.hostClientId = clientId;
+    issuedHostToken = room.hostToken;
+    broadcast(room, clientId, { type: 'host-changed', hostClientId: clientId });
+  }
+
+  const isHost = room.hostClientId === clientId;
 
   const stateUpdate = Y.encodeStateAsUpdate(room.doc);
   const hasContent = room.doc.getMap('meta').size > 0;
@@ -165,6 +180,9 @@ wss.on('connection', (ws, _request, roomId) => {
     type: 'sync',
     clientId,
     roomId,
+    isHost,
+    hostClientId: room.hostClientId,
+    hostToken: issuedHostToken,
     hasContent,
     update: Buffer.from(stateUpdate).toString('base64'),
     peers,
@@ -211,12 +229,38 @@ wss.on('connection', (ws, _request, roomId) => {
           state: msg.state,
         });
       }
+      return;
+    }
+
+    if (msg.type === 'kick' && typeof msg.targetClientId === 'string') {
+      if (room.hostClientId !== clientId) return;
+      const targetId = msg.targetClientId;
+      if (targetId === clientId) return;
+      const target = room.clients.get(targetId);
+      if (target) {
+        sendJson(target.ws, {
+          type: 'kicked',
+          reason: "Vous avez été expulsé de la session par l'hôte.",
+        });
+        room.clients.delete(targetId);
+        broadcast(room, targetId, { type: 'peer-left', clientId: targetId });
+        try {
+          target.ws.close(4001, 'Kicked by host');
+        } catch {
+          // Ignore
+        }
+      }
     }
   });
 
   ws.on('close', () => {
-    room.clients.delete(clientId);
-    broadcast(room, clientId, { type: 'peer-left', clientId });
+    if (room.clients.has(clientId)) {
+      room.clients.delete(clientId);
+      broadcast(room, clientId, { type: 'peer-left', clientId });
+    }
+    if (room.hostClientId === clientId) {
+      room.hostClientId = null;
+    }
     if (room.clients.size === 0 && !room.saveTimer) {
       // Keep snapshot on disk; free memory after last peer leaves
       rooms.delete(roomId);

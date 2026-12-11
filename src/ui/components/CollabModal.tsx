@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Users, Copy, Check, LogOut, Link2, Settings2, Wifi, WifiOff, Loader2 } from 'lucide-react';
+import { X, Users, Copy, Check, LogOut, Link2, Settings2, Wifi, WifiOff, Loader2, Crown, UserX } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { COLLAB_COLORS, getDefaultWsBaseUrl, useCollabStore } from '../../store/useCollabStore';
 
@@ -23,6 +23,8 @@ export function CollabModal({ open, onClose }: CollabModalProps) {
   const {
     status,
     roomId,
+    isHost,
+    hostClientId,
     userName,
     userColor,
     serverUrl,
@@ -34,6 +36,7 @@ export function CollabModal({ open, onClose }: CollabModalProps) {
     joinRoom,
     createAndJoinRoom,
     leaveRoom,
+    kickPeer,
   } = useCollabStore();
 
   const [joinInput, setJoinInput] = useState('');
@@ -245,43 +248,69 @@ export function CollabModal({ open, onClose }: CollabModalProps) {
                       isDark ? 'bg-[#0F1117]' : 'bg-[#F8FAFC]'
                     }`}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold text-white"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white"
                         style={{ backgroundColor: userColor }}
                       >
                         {(userName.trim()[0] || 'M').toUpperCase()}
                       </span>
-                      <span className="font-medium">{userName.trim() || 'Moi'} (toi)</span>
+                      <span className="font-medium truncate">{userName.trim() || 'Moi'} (toi)</span>
+                      {isHost && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 shrink-0">
+                          <Crown className="h-3 w-3" />
+                          Hôte
+                        </span>
+                      )}
                     </div>
-                    <span className="text-[11px] text-[#64748B]">En ligne</span>
+                    <span className="text-[11px] text-[#64748B] shrink-0">En ligne</span>
                   </div>
 
-                  {peers.map((p) => (
-                    <div
-                      key={p.clientId}
-                      className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
-                        isDark ? 'bg-[#0F1117]' : 'bg-[#F8FAFC]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold text-white"
-                          style={{ backgroundColor: p.state.color }}
-                        >
-                          {(p.state.name[0] || '?').toUpperCase()}
-                        </span>
-                        <span className="font-medium">{p.state.name}</span>
-                      </div>
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                          isDark ? 'bg-[#27272A] text-[#CBD5E1]' : 'bg-[#E2E8F0]/70 text-[#475569]'
+                  {peers.map((p) => {
+                    const peerIsHost = hostClientId === p.clientId;
+                    return (
+                      <div
+                        key={p.clientId}
+                        className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs ${
+                          isDark ? 'bg-[#0F1117]' : 'bg-[#F8FAFC]'
                         }`}
                       >
-                        {VIEW_LABELS[p.state.activeView] ?? p.state.activeView}
-                      </span>
-                    </div>
-                  ))}
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white"
+                            style={{ backgroundColor: p.state.color }}
+                          >
+                            {(p.state.name[0] || '?').toUpperCase()}
+                          </span>
+                          <span className="font-medium truncate">{p.state.name}</span>
+                          {peerIsHost && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 shrink-0">
+                              <Crown className="h-3 w-3" />
+                              Hôte
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              isDark ? 'bg-[#27272A] text-[#CBD5E1]' : 'bg-[#E2E8F0]/70 text-[#475569]'
+                            }`}
+                          >
+                            {VIEW_LABELS[p.state.activeView] ?? p.state.activeView}
+                          </span>
+                          {isHost && (
+                            <button
+                              onClick={() => kickPeer(p.clientId)}
+                              title={`Expulser ${p.state.name}`}
+                              className="p-1 rounded-md text-[#94A3B8] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer transition"
+                            >
+                              <UserX className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

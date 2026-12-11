@@ -49,6 +49,7 @@ import { MotView } from './ui/views/MotView';
 
 export default function App() {
   const { activeView, theme } = useProjectStore();
+  const { kickedNotice, clearKickedNotice } = useCollabStore();
   const [sqlImportOpen, setSqlImportOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -230,6 +231,18 @@ export default function App() {
         }`}
       >
         <TopBar onOpenSqlImport={() => setSqlImportOpen(true)} onOpenCollab={() => setCollabOpen(true)} />
+
+        {kickedNotice && (
+          <div className="flex items-center justify-between gap-3 bg-rose-600 px-4 py-2 text-xs font-medium text-white shrink-0">
+            <span>{kickedNotice}</span>
+            <button
+              onClick={clearKickedNotice}
+              className="rounded px-2 py-0.5 bg-white/15 hover:bg-white/25 cursor-pointer transition"
+            >
+              Fermer
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-1 min-h-0 overflow-hidden">
           <Sidebar />
