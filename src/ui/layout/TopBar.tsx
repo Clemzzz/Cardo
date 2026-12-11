@@ -8,11 +8,12 @@ import {
   FilePlus2,
   Sparkles,
   Upload,
+  LayoutGrid,
 } from 'lucide-react';
 import { useProjectStore, type ActiveView } from '../../store/useProjectStore';
 import { useCollabStore } from '../../store/useCollabStore';
-import { parseProjectJson } from '../../core/persistence';
-import { importWinDesignMcd, importWinDesignMlr, parseWinDesignWorkspace } from '../../core/winDesignCodec';
+import { importProjectFile } from '../../core/fileImporter';
+import { useSavedProjects } from '../../core/projectLibrary';
 import { ExportMenu } from '../components/ExportMenu';
 import { handleSpaNavigation } from '../../router';
 
@@ -33,6 +34,8 @@ interface TopBarProps {
 
 export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const savedProjects = useSavedProjects();
+  const hasProjects = savedProjects.length > 0;
   const { status: collabStatus, roomId, peers } = useCollabStore();
   const {
     project,
@@ -57,65 +60,22 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
       : 'text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
   }`;
 
-  const handleOpenFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleOpenFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const lower = file.name.toLowerCase();
-
-    if (lower.endsWith('.mcd') || lower.endsWith('.mcd.bak')) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const bytes = new Uint8Array(reader.result as ArrayBuffer);
-          const proj = importWinDesignMcd(bytes, file.name);
-          loadProject(proj);
-          setActiveView('mcd');
-        } catch (err) {
-          window.alert(`Erreur lors de l'import Win'Design (.mcd) : ${(err as Error).message}`);
-        }
-      };
-      reader.readAsArrayBuffer(file);
-    } else if (lower.endsWith('.mlr') || lower.endsWith('.mlr.bak')) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const bytes = new Uint8Array(reader.result as ArrayBuffer);
-          const proj = importWinDesignMlr(bytes, file.name);
-          loadProject(proj);
-          setActiveView('mld');
-        } catch (err) {
-          window.alert(`Erreur lors de l'import Win'Design (.mlr) : ${(err as Error).message}`);
-        }
-      };
-      reader.readAsArrayBuffer(file);
-    } else if (lower.endsWith('.ws') || lower.endsWith('.ws.bak')) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const ws = parseWinDesignWorkspace(String(reader.result ?? ''));
-        const list = ws.files.map((f) => `• ${f.label} (${f.filename})`).join('\n');
-        window.alert(
-          `Workspace Win'Design « ${ws.name} » détecté :\n${list || '(vide)'}\n\nOuvrez directement l'un des fichiers .mcd ou .mlr listés ci-dessus pour charger le modèle.`
-        );
-      };
-      reader.readAsText(file);
-    } else {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const res = parseProjectJson(String(reader.result ?? ''));
-        if (res.ok) {
-          loadProject(res.project);
-        } else {
-          window.alert(res.error);
-        }
-      };
-      reader.readAsText(file);
-    }
     e.target.value = '';
+    if (!file) return;
+    const res = await importProjectFile(file);
+    if (res.ok) {
+      loadProject(res.project);
+      if (res.targetView) setActiveView(res.targetView);
+    } else {
+      window.alert(res.message);
+    }
   };
 
   return (
     <header
-      className={`flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 ${
+      className={`flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 xl:px-4 ${
         isDark
           ? 'bg-[#18181B] border-[#27272A] text-[#F8FAFC]'
           : 'bg-white border-[#E2E8F0] text-[#0F172A]'
@@ -140,11 +100,27 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
         <input
           value={project.metadata.name}
           onChange={(e) => updateMetadata({ name: e.target.value })}
-          className={`w-36 xl:w-48 truncate rounded-lg px-2 py-1 text-[15px] font-semibold tracking-tight bg-transparent transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 ${
+          className={`w-28 xl:w-40 truncate rounded-lg px-2 py-1 text-[14px] xl:text-[15px] font-semibold tracking-tight bg-transparent transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 ${
             isDark ? 'hover:bg-white/5 text-[#F8FAFC]' : 'hover:bg-[#F8FAFC] text-[#0F172A]'
           }`}
           title="Nom du projet"
         />
+
+        {hasProjects && (
+          <a
+            href="/start"
+            onClick={(e) => handleSpaNavigation(e, '/start')}
+            title="Voir mes projets sauvegardés"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/40 ${
+              isDark
+                ? 'border-[#3F3F46] bg-[#18181B] text-[#CBD5E1] hover:bg-[#27272A] hover:text-white'
+                : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+            }`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden md:inline">Mes projets</span>
+          </a>
+        )}
 
         <div className={`h-5 w-px mx-0.5 ${isDark ? 'bg-[#27272A]' : 'bg-[#E2E8F0]'}`} />
 
@@ -185,7 +161,7 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
               <button
                 key={tab.id}
                 onClick={() => setActiveView(tab.id)}
-                className={`relative flex items-center gap-1.5 rounded-md px-3 py-1 text-[13px] transition cursor-pointer shrink-0 ${
+                className={`relative flex items-center gap-1.5 rounded-md px-2 xl:px-3 py-1 text-[12.5px] xl:text-[13px] transition cursor-pointer shrink-0 ${
                   active
                     ? isDark
                       ? 'bg-[#18181B] text-[#60A5FA] font-semibold shadow-xs'

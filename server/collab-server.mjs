@@ -129,7 +129,7 @@ function serveStatic(req, res) {
       ? resolvedPath
       : path.join(DIST_DIR, 'index.html');
 
-  // SPA fallback: serve index.html for client-side routes such as "/" and "/editor"
+  // SPA fallback: serve index.html for client-side routes such as "/", "/start", and "/editor"
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST_DIR, 'index.html');
   }

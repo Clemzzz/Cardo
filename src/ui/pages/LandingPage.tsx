@@ -12,6 +12,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { handleSpaNavigation } from '../../router';
+import { useSavedProjects } from '../../core/projectLibrary';
 import { useTheme } from '../theme';
 import { EditorPreview } from '../components/EditorPreview';
 
@@ -121,6 +122,8 @@ function RevealOnScroll({ children, className = '' }: { children: ReactNode; cla
 
 export default function LandingPage() {
   const { isDark, toggleTheme } = useTheme();
+  const savedProjects = useSavedProjects();
+  const latestProject = savedProjects.length > 0 ? savedProjects[0] : null;
   const currentYear = new Date().getFullYear();
 
   const focusRing =
@@ -193,8 +196,8 @@ export default function LandingPage() {
             </button>
 
             <a
-              href="/editor"
-              onClick={(e) => handleSpaNavigation(e, '/editor')}
+              href="/start"
+              onClick={(e) => handleSpaNavigation(e, '/start')}
               className={`${primaryBtnCls} px-3.5 py-1.5 text-[13px]`}
             >
               Ouvrir l'éditeur
@@ -216,8 +219,8 @@ export default function LandingPage() {
 
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
             <a
-              href="/editor"
-              onClick={(e) => handleSpaNavigation(e, '/editor')}
+              href="/start"
+              onClick={(e) => handleSpaNavigation(e, '/start')}
               className={`${primaryBtnCls} w-full sm:w-auto px-5 py-2.5 text-[14px]`}
             >
               <span>Ouvrir l'éditeur</span>
@@ -232,6 +235,26 @@ export default function LandingPage() {
               Voir un exemple
             </a>
           </div>
+
+          {latestProject && (
+            <div className="mt-3.5 flex justify-center">
+              <a
+                href={`/editor?project=${encodeURIComponent(latestProject.id)}`}
+                onClick={(e) =>
+                  handleSpaNavigation(e, `/editor?project=${encodeURIComponent(latestProject.id)}`)
+                }
+                title={`Reprendre « ${latestProject.name} »`}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium transition hover:underline underline-offset-4 ${
+                  isDark
+                    ? 'text-[#94A3B8] hover:text-[#60A5FA]'
+                    : 'text-[#64748B] hover:text-[#2563EB]'
+                } ${focusRing}`}
+              >
+                <span>Reprendre mon dernier projet</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            </div>
+          )}
 
           <p
             className={`mt-4 flex md:hidden items-center justify-center gap-1.5 text-xs ${
@@ -358,8 +381,8 @@ export default function LandingPage() {
               </p>
               <div className="mt-6 flex justify-center">
                 <a
-                  href="/editor"
-                  onClick={(e) => handleSpaNavigation(e, '/editor')}
+                  href="/start"
+                  onClick={(e) => handleSpaNavigation(e, '/start')}
                   className={`${primaryBtnCls} px-5 py-2.5 text-[14px]`}
                 >
                   <span>Ouvrir l'éditeur</span>

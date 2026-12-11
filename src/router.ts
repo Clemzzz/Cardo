@@ -1,10 +1,11 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 
-export type AppRoute = 'home' | 'editor';
+export type AppRoute = 'home' | 'start' | 'editor';
 
 export function resolveRoute(pathname: string): AppRoute {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   if (normalized === '/editor') return 'editor';
+  if (normalized === '/start') return 'start';
   return 'home';
 }
 

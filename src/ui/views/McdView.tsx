@@ -30,8 +30,13 @@ export function McdView() {
     applyMcdPositions,
     syncMldFromMcd,
     setActiveView,
+    resetToSample,
   } = useProjectStore();
   const isDark = theme === 'dark';
+  const isCanvasEmpty =
+    project.mcd.entities.length === 0 &&
+    project.mcd.associations.length === 0 &&
+    project.mcd.notes.length === 0;
 
   const dictMap = useMemo(() => new Map(project.dictionary.map((d) => [d.id, d])), [project.dictionary]);
 
@@ -287,7 +292,7 @@ export function McdView() {
   };
 
   return (
-    <div className="h-full w-full">
+    <div className="relative h-full w-full">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -345,6 +350,34 @@ export function McdView() {
           </button>
         </Panel>
       </ReactFlow>
+
+      {isCanvasEmpty && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+          <div
+            className={`pointer-events-auto flex flex-col items-center gap-2 rounded-xl border px-5 py-4 text-center ${
+              isDark
+                ? 'bg-[#18181B]/95 border-[#27272A] text-[#CBD5E1]'
+                : 'bg-white/95 border-[#E2E8F0] text-[#475569]'
+            }`}
+          >
+            <p className="text-[13px]">
+              Canevas vierge — ajoute une entité depuis les outils à gauche.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                resetToSample();
+                setActiveView('mcd');
+              }}
+              className={`text-[13px] font-medium underline-offset-4 hover:underline cursor-pointer transition rounded px-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/40 ${
+                isDark ? 'text-[#60A5FA] hover:text-[#93C5FD]' : 'text-[#2563EB] hover:text-[#1D4ED8]'
+              }`}
+            >
+              Essayer avec un exemple
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

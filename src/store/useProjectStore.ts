@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import { createEmptyProject, createId, parseProjectJson, serializeProject } from '../core/persistence';
+import { createEmptyProject, createId } from '../core/persistence';
+import {
+  getActiveProjectId,
+  getLatestSavedProject,
+  loadSavedProject,
+  saveProjectToLibrary,
+  setActiveProjectId,
+} from '../core/projectLibrary';
 import { createSampleProject } from '../core/sampleProject';
 import { transformMcdToMld } from '../core/mcdToMld';
 import { parseSqlToMld } from '../core/sqlToMld';
@@ -60,29 +67,43 @@ export interface SelectedItem {
   id: string;
 }
 
-const STORAGE_KEY = 'merise-studio:project:v1';
 const MAX_HISTORY = 50;
 
-function loadInitialProject(): MeriseProject {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return createSampleProject();
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createSampleProject();
-    const parsed = parseProjectJson(raw);
-    return parsed.ok ? parsed.project : createSampleProject();
-  } catch {
-    return createSampleProject();
-  }
+function createSampleProjectCopy(): MeriseProject {
+  const sample = createSampleProject();
+  const now = new Date().toISOString();
+  return {
+    ...sample,
+    metadata: {
+      ...sample.metadata,
+      id: createId('proj'),
+      createdAt: now,
+      updatedAt: now,
+    },
+  };
 }
 
-function saveToStorage(project: MeriseProject) {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+function loadInitialProjectState(): { project: MeriseProject; isPersisted: boolean } {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return { project: createSampleProjectCopy(), isPersisted: false };
+  }
   try {
-    window.localStorage.setItem(STORAGE_KEY, serializeProject(project));
+    const activeId = getActiveProjectId();
+    if (activeId) {
+      const active = loadSavedProject(activeId);
+      if (active) return { project: active, isPersisted: true };
+    }
+    const latest = getLatestSavedProject();
+    if (latest) {
+      const loaded = loadSavedProject(latest.id);
+      if (loaded) {
+        setActiveProjectId(loaded.metadata.id);
+        return { project: loaded, isPersisted: true };
+      }
+    }
+    return { project: createEmptyProject(), isPersisted: false };
   } catch {
-    // Ignore quota errors
+    return { project: createEmptyProject(), isPersisted: false };
   }
 }
 
@@ -101,6 +122,7 @@ function toCode(name: string): string {
 
 interface ProjectStoreState {
   project: MeriseProject;
+  isPersisted: boolean;
   past: MeriseProject[];
   future: MeriseProject[];
   canUndo: boolean;
@@ -121,6 +143,7 @@ interface ProjectStoreState {
   // Project lifecycle
   updateMetadata: (patch: Partial<MeriseProject['metadata']>) => void;
   loadProject: (project: MeriseProject) => void;
+  openSavedProject: (id: string) => boolean;
   applyRemoteProject: (project: MeriseProject) => void;
   resetToSample: () => void;
   resetToEmpty: () => void;
@@ -226,18 +249,21 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     if (markMldStale) {
       next.mld.isStale = true;
     }
-    saveToStorage(next);
+    saveProjectToLibrary(next);
 
     if (recordHistory) {
       const past = [...get().past, prev].slice(-MAX_HISTORY);
-      set({ project: next, past, future: [], canUndo: true, canRedo: false });
+      set({ project: next, isPersisted: true, past, future: [], canUndo: true, canRedo: false });
     } else {
-      set({ project: next });
+      set({ project: next, isPersisted: true });
     }
   }
 
+  const initial = loadInitialProjectState();
+
   return {
-    project: loadInitialProject(),
+    project: initial.project,
+    isPersisted: initial.isPersisted,
     past: [],
     future: [],
     canUndo: false,
@@ -261,7 +287,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const previous = past[past.length - 1];
       const newPast = past.slice(0, -1);
       const newFuture = [project, ...future].slice(0, MAX_HISTORY);
-      saveToStorage(previous);
+      if (get().isPersisted) saveProjectToLibrary(previous);
       set({
         project: previous,
         past: newPast,
@@ -277,7 +303,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const next = future[0];
       const newFuture = future.slice(1);
       const newPast = [...past, project].slice(-MAX_HISTORY);
-      saveToStorage(next);
+      if (get().isPersisted) saveProjectToLibrary(next);
       set({
         project: next,
         past: newPast,
@@ -472,26 +498,68 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
 
     loadProject: (project) => {
       const copy = cloneProject(project);
-      saveToStorage(copy);
-      set({ project: copy, past: [], future: [], canUndo: false, canRedo: false, selectedItem: null });
+      if (!copy.metadata.id || copy.metadata.id === 'proj_gestion_commandes') {
+        copy.metadata.id = createId('proj');
+      }
+      copy.metadata.updatedAt = new Date().toISOString();
+      saveProjectToLibrary(copy);
+      set({
+        project: copy,
+        isPersisted: true,
+        past: [],
+        future: [],
+        canUndo: false,
+        canRedo: false,
+        selectedItem: null,
+      });
+    },
+
+    openSavedProject: (id) => {
+      const loaded = loadSavedProject(id);
+      if (!loaded) return false;
+      setActiveProjectId(loaded.metadata.id);
+      set({
+        project: loaded,
+        isPersisted: true,
+        past: [],
+        future: [],
+        canUndo: false,
+        canRedo: false,
+        selectedItem: null,
+      });
+      return true;
     },
 
     applyRemoteProject: (project) => {
       const copy = cloneProject(project);
-      saveToStorage(copy);
-      set({ project: copy });
+      saveProjectToLibrary(copy);
+      set({ project: copy, isPersisted: true });
     },
 
     resetToSample: () => {
-      const sample = createSampleProject();
-      saveToStorage(sample);
-      set({ project: sample, past: [], future: [], canUndo: false, canRedo: false, selectedItem: null });
+      const sample = createSampleProjectCopy();
+      set({
+        project: sample,
+        isPersisted: false,
+        past: [],
+        future: [],
+        canUndo: false,
+        canRedo: false,
+        selectedItem: null,
+      });
     },
 
     resetToEmpty: () => {
       const empty = createEmptyProject();
-      saveToStorage(empty);
-      set({ project: empty, past: [], future: [], canUndo: false, canRedo: false, selectedItem: null });
+      set({
+        project: empty,
+        isPersisted: false,
+        past: [],
+        future: [],
+        canUndo: false,
+        canRedo: false,
+        selectedItem: null,
+      });
     },
 
     // Dictionary

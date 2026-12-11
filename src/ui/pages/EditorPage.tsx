@@ -10,6 +10,7 @@ import { JoinRoomModal } from '../components/JoinRoomModal';
 import { ShortcutsModal } from '../components/ShortcutsModal';
 import { extractRoomId, useCollabStore } from '../../store/useCollabStore';
 import { serializeProject } from '../../core/persistence';
+import { getLatestSavedProject, loadSavedProject } from '../../core/projectLibrary';
 import { downloadTextFile } from '../utils/canvasExport';
 import type { ActiveView } from '../../store/useProjectStore';
 import { DictionaryView } from '../views/DictionaryView';
@@ -55,7 +56,7 @@ export default function EditorPage() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [pendingRoomId, setPendingRoomId] = useState<string | null>(null);
 
-  // Handle ?room=... collaboration links and ?example=commandes sample trigger
+  // Handle ?room=..., ?example=commandes, ?new=1, ?project=<id> and sync after /start edits
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const room = params.get('room');
@@ -65,13 +66,52 @@ export default function EditorPage() {
       return;
     }
 
+    const store = useProjectStore.getState();
     const example = params.get('example');
+    const isNew = params.get('new');
+    const projectId = params.get('project');
+    const viewParam = params.get('view');
+
     if (example === 'commandes') {
-      const store = useProjectStore.getState();
       store.resetToSample();
       store.setActiveView('mcd');
+    } else if (isNew === '1') {
+      store.resetToEmpty();
+      store.setActiveView('mcd');
+    } else if (projectId) {
+      const opened = store.openSavedProject(projectId);
+      if (!opened) {
+        const latest = getLatestSavedProject();
+        if (latest) {
+          store.openSavedProject(latest.id);
+        } else {
+          store.resetToEmpty();
+        }
+      }
+      if (viewParam === 'mld' || viewParam === 'mcd') {
+        store.setActiveView(viewParam);
+      }
+    } else if (store.isPersisted) {
+      // Sync in case the active project was renamed or deleted on /start
+      const saved = loadSavedProject(store.project.metadata.id);
+      if (!saved) {
+        const latest = getLatestSavedProject();
+        if (latest) {
+          store.openSavedProject(latest.id);
+        } else {
+          store.resetToEmpty();
+        }
+      } else if (saved.metadata.name !== store.project.metadata.name) {
+        store.openSavedProject(saved.metadata.id);
+      }
+    }
+
+    if (example || isNew || projectId || viewParam) {
       const url = new URL(window.location.href);
       url.searchParams.delete('example');
+      url.searchParams.delete('new');
+      url.searchParams.delete('project');
+      url.searchParams.delete('view');
       window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     }
   }, []);
