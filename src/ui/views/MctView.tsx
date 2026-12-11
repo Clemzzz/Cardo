@@ -1,0 +1,183 @@
+import { useMemo, useCallback } from 'react';
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  MiniMap,
+  Panel,
+  MarkerType,
+  type Node,
+  type Edge,
+  type Connection,
+  type NodeChange,
+  BackgroundVariant,
+} from '@xyflow/react';
+import { LayoutDashboard } from 'lucide-react';
+import { useProjectStore } from '../../store/useProjectStore';
+import { mctNodeTypes } from '../canvas/mctNodes';
+import { computeAutoLayout } from '../utils/layout';
+
+export function MctView() {
+  const {
+    project,
+    theme,
+    selectedItem,
+    setSelectedItem,
+    updateMctSync,
+    updateMctOperation,
+    applyMctPositions,
+  } = useProjectStore();
+  const isDark = theme === 'dark';
+
+  const nodes: Node[] = useMemo(() => {
+    const list: Node[] = [];
+    for (const ev of project.mct.events) {
+      list.push({
+        id: ev.id,
+        type: 'mctEvent',
+        position: ev.position,
+        selected: selectedItem?.id === ev.id,
+        data: { event: ev, isDark },
+      });
+    }
+    for (const sy of project.mct.syncs) {
+      list.push({
+        id: sy.id,
+        type: 'mctSync',
+        position: sy.position,
+        selected: selectedItem?.id === sy.id,
+        data: { sync: sy },
+      });
+    }
+    for (const op of project.mct.operations) {
+      list.push({
+        id: op.id,
+        type: 'mctOperation',
+        position: op.position,
+        selected: selectedItem?.id === op.id,
+        data: { operation: op, isDark },
+      });
+    }
+    return list;
+  }, [project.mct, selectedItem, isDark]);
+
+  const edges: Edge[] = useMemo(() => {
+    const list: Edge[] = [];
+    for (const sy of project.mct.syncs) {
+      for (const eid of sy.inputEventIds) {
+        list.push({
+          id: `e_ev_sy_${eid}_${sy.id}`,
+          source: eid,
+          target: sy.id,
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#a78bfa' },
+          style: { stroke: '#a78bfa', strokeWidth: 1.75 },
+        });
+      }
+      if (sy.operationId) {
+        list.push({
+          id: `e_sy_op_${sy.id}_${sy.operationId}`,
+          source: sy.id,
+          target: sy.operationId,
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#3b82f6' },
+          style: { stroke: '#3b82f6', strokeWidth: 2 },
+        });
+      }
+    }
+    for (const op of project.mct.operations) {
+      for (const r of op.emissionRules) {
+        for (const resId of r.resultEventIds) {
+          list.push({
+            id: `e_op_ev_${op.id}_${r.id}_${resId}`,
+            source: op.id,
+            target: resId,
+            label: r.condition,
+            markerEnd: { type: MarkerType.ArrowClosed, color: '#10b981' },
+            style: { stroke: '#10b981', strokeWidth: 1.75 },
+            labelStyle: { fill: isDark ? '#e2e8f0' : '#0f172a', fontSize: 10 },
+            labelBgStyle: { fill: isDark ? '#0f172a' : '#f8fafc', fillOpacity: 0.9 },
+          });
+        }
+      }
+    }
+    return list;
+  }, [project.mct, isDark]);
+
+  const onNodesChange = useCallback(
+    (changes: NodeChange[]) => {
+      const updates: Record<string, { x: number; y: number }> = {};
+      for (const c of changes) {
+        if (c.type === 'position' && c.position) updates[c.id] = c.position;
+      }
+      if (Object.keys(updates).length > 0) applyMctPositions(updates);
+    },
+    [applyMctPositions]
+  );
+
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      if (!connection.source || !connection.target) return;
+      const sync = project.mct.syncs.find((s) => s.id === connection.target);
+      if (sync && project.mct.events.some((e) => e.id === connection.source)) {
+        if (!sync.inputEventIds.includes(connection.source)) {
+          updateMctSync(sync.id, { inputEventIds: [...sync.inputEventIds, connection.source] });
+        }
+        return;
+      }
+      const op = project.mct.operations.find((o) => o.id === connection.source);
+      if (op && project.mct.events.some((e) => e.id === connection.target) && op.emissionRules.length > 0) {
+        const first = op.emissionRules[0];
+        if (!first.resultEventIds.includes(connection.target)) {
+          const updated = op.emissionRules.map((r, i) =>
+            i === 0 ? { ...r, resultEventIds: [...r.resultEventIds, connection.target!] } : r
+          );
+          updateMctOperation(op.id, { emissionRules: updated });
+        }
+      }
+    },
+    [project.mct, updateMctSync, updateMctOperation]
+  );
+
+  const handleAutoLayout = () => {
+    const pos = computeAutoLayout(
+      nodes.map((n) => ({ id: n.id, width: n.type === 'mctOperation' ? 250 : 180, height: 110 })),
+      edges.map((e) => ({ source: e.source, target: e.target })),
+      'TB'
+    );
+    applyMctPositions(pos);
+  };
+
+  return (
+    <div className="h-full w-full">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={mctNodeTypes}
+        onNodesChange={onNodesChange}
+        onConnect={onConnect}
+        onNodeClick={(_, n) => {
+          const map: Record<string, any> = {
+            mctEvent: 'mct-event',
+            mctSync: 'mct-sync',
+            mctOperation: 'mct-operation',
+          };
+          if (n.type && map[n.type]) setSelectedItem({ kind: map[n.type], id: n.id });
+        }}
+        onPaneClick={() => setSelectedItem(null)}
+        fitView
+        colorMode={theme}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
+        <Controls />
+        <MiniMap pannable zoomable />
+        <Panel position="top-right">
+          <button
+            onClick={handleAutoLayout}
+            className="flex items-center gap-1.5 rounded-md bg-slate-800/90 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700 cursor-pointer shadow"
+          >
+            <LayoutDashboard className="h-3.5 w-3.5 text-sky-400" /> Auto-layout
+          </button>
+        </Panel>
+      </ReactFlow>
+    </div>
+  );
+}

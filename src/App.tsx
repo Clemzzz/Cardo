@@ -9,6 +9,9 @@ import { DictionaryView } from './ui/views/DictionaryView';
 import { McdView } from './ui/views/McdView';
 import { MldView } from './ui/views/MldView';
 import { MpdView } from './ui/views/MpdView';
+import { MccView } from './ui/views/MccView';
+import { MctView } from './ui/views/MctView';
+import { MotView } from './ui/views/MotView';
 
 export default function App() {
   const { activeView, theme, undo, redo } = useProjectStore();
@@ -49,11 +52,9 @@ export default function App() {
           {activeView === 'mcd' && <McdView />}
           {activeView === 'mld' && <MldView />}
           {activeView === 'mpd' && <MpdView onOpenSqlImport={() => setSqlImportOpen(true)} />}
-          {!['dictionary', 'mcd', 'mld', 'mpd'].includes(activeView) && (
-            <div className="flex h-full items-center justify-center text-sm opacity-60">
-              Vue {activeView.toUpperCase()} en cours de construction...
-            </div>
-          )}
+          {activeView === 'mcc' && <MccView />}
+          {activeView === 'mct' && <MctView />}
+          {activeView === 'mot' && <MotView />}
         </main>
         <Inspector />
       </div>
