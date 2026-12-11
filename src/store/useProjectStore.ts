@@ -5,6 +5,7 @@ import { transformMcdToMld } from '../core/mcdToMld';
 import { parseSqlToMld } from '../core/sqlToMld';
 import { inferMcdFromMld } from '../core/mldToMcd';
 import { importMctOperationsIntoMot } from '../core/mctToMot';
+import { getTheme, setTheme, subscribeTheme } from '../ui/theme';
 import type {
   CrudOperation,
   DataDictionaryEntry,
@@ -243,11 +244,16 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     canRedo: false,
     activeView: 'mcd',
     selectedItem: null,
-    theme: 'light',
+    theme: getTheme(),
 
     setActiveView: (activeView) => set({ activeView }),
     setSelectedItem: (selectedItem) => set({ selectedItem }),
-    toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
+    toggleTheme: () =>
+      set((s) => {
+        const next = s.theme === 'dark' ? 'light' : 'dark';
+        setTheme(next);
+        return { theme: next };
+      }),
 
     undo: () => {
       const { past, project, future } = get();
@@ -1281,4 +1287,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         }
       }),
   };
+});
+
+subscribeTheme((theme) => {
+  if (useProjectStore.getState().theme !== theme) {
+    useProjectStore.setState({ theme });
+  }
 });

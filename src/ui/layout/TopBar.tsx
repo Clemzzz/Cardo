@@ -14,6 +14,7 @@ import { useCollabStore } from '../../store/useCollabStore';
 import { parseProjectJson } from '../../core/persistence';
 import { importWinDesignMcd, importWinDesignMlr, parseWinDesignWorkspace } from '../../core/winDesignCodec';
 import { ExportMenu } from '../components/ExportMenu';
+import { handleSpaNavigation } from '../../router';
 
 const TABS: { id: ActiveView; label: string }[] = [
   { id: 'mcd', label: 'MCD' },
@@ -122,12 +123,19 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
     >
       {/* Left: App Logo, Project Title & File actions */}
       <div className="flex items-center gap-2 shrink-0">
-        <img
-          src="/logo.png"
-          alt="Cardo"
-          title="Cardo"
-          className="h-7 w-7 object-contain shrink-0"
-        />
+        <a
+          href="/"
+          onClick={(e) => handleSpaNavigation(e, '/')}
+          title="Cardo — Retour à l'accueil"
+          aria-label="Cardo — Retour à l'accueil"
+          className="flex items-center rounded-lg p-0.5 transition hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/40 shrink-0"
+        >
+          <img
+            src="/logo.png"
+            alt="Cardo"
+            className="h-7 w-7 object-contain shrink-0"
+          />
+        </a>
 
         <input
           value={project.metadata.name}

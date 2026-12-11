@@ -3,16 +3,54 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cardo — Modélise tes bases de données Merise (MCD, MLD, SQL)</title>
+    <meta
+      name="description"
+      content="Modélise tes bases de données selon la méthode Merise. Dessine ton MCD, génère le MLD et le SQL automatiquement avec une vérification de cohérence en direct. Gratuit et sans inscription."
+    />
+    <meta name="theme-color" content="#2563EB" />
+
+    <!-- Favicon -->
     <link rel="icon" type="image/png" href="/logo.png" />
-    <title>Cardo — Modélisation Merise collaborative</title>
+    <link rel="apple-touch-icon" href="/logo.png" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:site_name" content="Cardo" />
+    <meta property="og:title" content="Cardo — Modélise tes bases de données, sans prise de tête" />
+    <meta
+      property="og:description"
+      content="Dessine ton MCD, génère le MLD et le SQL automatiquement, avec une vérification de cohérence Merise en direct. Gratuit et sans inscription."
+    />
+    <meta property="og:image" content="/logo-full.png" />
+    <meta property="og:image:alt" content="Cardo — Éditeur de modélisation Merise (MCD, MLD, SQL)" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Cardo — Modélise tes bases de données, sans prise de tête" />
+    <meta
+      name="twitter:description"
+      content="Dessine ton MCD, génère le MLD et le SQL automatiquement, avec une vérification de cohérence Merise en direct."
+    />
+    <meta name="twitter:image" content="/logo-full.png" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      try {
+        if (localStorage.getItem('cardo:theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = 'dark';
+        }
+      } catch (e) {}
+    </script>
   </head>
-  <body class="bg-[#F8FAFC] text-[#0F172A] antialiased">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -115,9 +115,21 @@ function serveStatic(req, res) {
     return;
   }
 
-  const safePath = path.normalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, '');
-  let filePath = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
+  let decodedPath = '/';
+  try {
+    decodedPath = decodeURIComponent(urlPath);
+  } catch {
+    decodedPath = '/';
+  }
 
+  const relativePath = decodedPath.replace(/^\/+/, '');
+  const resolvedPath = path.resolve(DIST_DIR, relativePath || 'index.html');
+  let filePath =
+    resolvedPath.startsWith(DIST_DIR + path.sep) || resolvedPath === path.join(DIST_DIR, 'index.html')
+      ? resolvedPath
+      : path.join(DIST_DIR, 'index.html');
+
+  // SPA fallback: serve index.html for client-side routes such as "/" and "/editor"
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST_DIR, 'index.html');
   }

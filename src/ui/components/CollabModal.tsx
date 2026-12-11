@@ -48,7 +48,7 @@ export function CollabModal({ open, onClose }: CollabModalProps) {
   const isDark = theme === 'dark';
   const shareUrl =
     typeof window !== 'undefined' && roomId
-      ? `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomId)}`
+      ? `${window.location.origin}/editor?room=${encodeURIComponent(roomId)}`
       : '';
 
   const handleCopy = async () => {
