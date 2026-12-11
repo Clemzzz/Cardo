@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+}
+
+.react-flow__attribution {
+  display: none !important;
+}
