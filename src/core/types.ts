@@ -76,6 +76,8 @@ export interface McdLink {
   cardinalityMax: '1' | 'n' | string;
   isRelativeIdentifier: boolean;
   role?: string;
+  entityHandle?: string;
+  associationHandle?: string;
 }
 
 export type InheritanceConstraint = 'NONE' | 'X' | 'T' | 'XT';
@@ -222,6 +224,8 @@ export interface MccFlow {
   targetActorId: string;
   payload?: string;
   frequency?: string;
+  sourceHandle?: string;
+  targetHandle?: string;
 }
 
 export interface MccModel {

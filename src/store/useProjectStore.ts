@@ -141,7 +141,7 @@ interface ProjectStoreState {
   addAttributeToMcdAssociation: (assocId: string, dictionaryId: string) => void;
   removeAttributeFromMcdAssociation: (assocId: string, dictionaryId: string) => void;
 
-  addMcdLink: (entityId: string, associationId: string) => string;
+  addMcdLink: (entityId: string, associationId: string, entityHandle?: string, associationHandle?: string) => string;
   updateMcdLink: (id: string, patch: Partial<McdLink>) => void;
   deleteMcdLink: (id: string) => void;
 
@@ -177,7 +177,7 @@ interface ProjectStoreState {
   addMccActor: (name?: string, kind?: MccActorKind, position?: Position) => string;
   updateMccActor: (id: string, patch: Partial<MccActor>) => void;
   deleteMccActor: (id: string) => void;
-  addMccFlow: (sourceActorId: string, targetActorId: string, label?: string) => string;
+  addMccFlow: (sourceActorId: string, targetActorId: string, label?: string, sourceHandle?: string, targetHandle?: string) => string;
   updateMccFlow: (id: string, patch: Partial<MccFlow>) => void;
   deleteMccFlow: (id: string) => void;
   applyMccPositions: (positions: Record<string, Position>) => void;
@@ -536,7 +536,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         { markMldStale: true }
       ),
 
-    addMcdLink: (entityId, associationId) => {
+    addMcdLink: (entityId, associationId, entityHandle, associationHandle) => {
       const id = createId('lnk');
       commit(
         (d) => {
@@ -547,6 +547,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
             cardinalityMin: '0',
             cardinalityMax: 'n',
             isRelativeIdentifier: false,
+            entityHandle,
+            associationHandle,
           });
         },
         { markMldStale: true }
@@ -857,7 +859,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       if (get().selectedItem?.id === id) set({ selectedItem: null });
     },
 
-    addMccFlow: (sourceActorId, targetActorId, label = 'Nouveau flux') => {
+    addMccFlow: (sourceActorId, targetActorId, label = 'Nouveau flux', sourceHandle, targetHandle) => {
       const id = createId('flw');
       commit((d) => {
         d.mcc.flows.push({
@@ -866,6 +868,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           label,
           sourceActorId,
           targetActorId,
+          sourceHandle,
+          targetHandle,
         });
       });
       set({ selectedItem: { kind: 'mcc-flow', id } });

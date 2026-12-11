@@ -5,6 +5,7 @@ import {
   Controls,
   MiniMap,
   Panel,
+  ConnectionMode,
   type Node,
   type Edge,
   type Connection,
@@ -15,6 +16,16 @@ import { LayoutDashboard, RefreshCw } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mcdNodeTypes } from '../canvas/mcdNodes';
 import { computeAutoLayout } from '../utils/layout';
+import type { Position } from '../../core/types';
+
+function pickSmartHandles(a: Position, b: Position): { aHandle: string; bHandle: string } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0 ? { aHandle: 'right', bHandle: 'left' } : { aHandle: 'left', bHandle: 'right' };
+  }
+  return dy >= 0 ? { aHandle: 'bottom', bHandle: 'top' } : { aHandle: 'top', bHandle: 'bottom' };
+}
 
 export function McdView() {
   const {
@@ -23,6 +34,7 @@ export function McdView() {
     selectedItem,
     setSelectedItem,
     addMcdLink,
+    updateMcdLink,
     applyMcdPositions,
     syncMldFromMcd,
     setActiveView,
@@ -83,30 +95,39 @@ export function McdView() {
 
   const edges: Edge[] = useMemo(() => {
     const list: Edge[] = [];
+    const entPos = new Map(project.mcd.entities.map((e) => [e.id, e.position]));
+    const assocPos = new Map(project.mcd.associations.map((a) => [a.id, a.position]));
+
     for (const l of project.mcd.links) {
       const card = l.isRelativeIdentifier
         ? `(${l.cardinalityMin},${l.cardinalityMax})`
         : `${l.cardinalityMin},${l.cardinalityMax}`;
       const label = l.role ? `${card} [${l.role}]` : card;
+      const pEnt = entPos.get(l.entityId) ?? { x: 0, y: 0 };
+      const pAssoc = assocPos.get(l.associationId) ?? { x: 0, y: 0 };
+      const smart = pickSmartHandles(pEnt, pAssoc);
+
       list.push({
         id: l.id,
         source: l.entityId,
         target: l.associationId,
+        sourceHandle: l.entityHandle ?? smart.aHandle,
+        targetHandle: l.associationHandle ?? smart.bHandle,
         label,
         selected: selectedItem?.id === l.id,
         style: {
-          stroke: selectedItem?.id === l.id ? '#38bdf8' : isDark ? '#94a3b8' : '#475569',
+          stroke: selectedItem?.id === l.id ? '#0071E3' : isDark ? '#94a3b8' : '#6E6E73',
           strokeWidth: selectedItem?.id === l.id ? 2.5 : 1.75,
         },
         labelStyle: {
-          fill: isDark ? '#e2e8f0' : '#0f172a',
+          fill: isDark ? '#e2e8f0' : '#1D1D1F',
           fontWeight: 700,
           fontSize: 11,
           textDecoration: l.isRelativeIdentifier ? 'underline' : undefined,
         },
         labelBgStyle: {
-          fill: isDark ? '#0f172a' : '#f8fafc',
-          fillOpacity: 0.9,
+          fill: isDark ? '#1C1C1E' : '#F5F5F7',
+          fillOpacity: 0.92,
         },
       });
     }
@@ -182,12 +203,49 @@ export function McdView() {
       const isTgtEnt = project.mcd.entities.some((e) => e.id === connection.target);
 
       if (isSrcEnt && isTgtAssoc) {
-        addMcdLink(connection.source, connection.target);
+        addMcdLink(
+          connection.source,
+          connection.target,
+          connection.sourceHandle ?? undefined,
+          connection.targetHandle ?? undefined
+        );
       } else if (isSrcAssoc && isTgtEnt) {
-        addMcdLink(connection.target, connection.source);
+        addMcdLink(
+          connection.target,
+          connection.source,
+          connection.targetHandle ?? undefined,
+          connection.sourceHandle ?? undefined
+        );
       }
     },
     [project.mcd, addMcdLink]
+  );
+
+  const onReconnect = useCallback(
+    (oldEdge: Edge, newConnection: Connection) => {
+      if (!newConnection.source || !newConnection.target) return;
+      const isSrcEnt = project.mcd.entities.some((e) => e.id === newConnection.source);
+      const isTgtAssoc = project.mcd.associations.some((a) => a.id === newConnection.target);
+      const isSrcAssoc = project.mcd.associations.some((a) => a.id === newConnection.source);
+      const isTgtEnt = project.mcd.entities.some((e) => e.id === newConnection.target);
+
+      if (isSrcEnt && isTgtAssoc) {
+        updateMcdLink(oldEdge.id, {
+          entityId: newConnection.source,
+          associationId: newConnection.target,
+          entityHandle: newConnection.sourceHandle ?? undefined,
+          associationHandle: newConnection.targetHandle ?? undefined,
+        });
+      } else if (isSrcAssoc && isTgtEnt) {
+        updateMcdLink(oldEdge.id, {
+          entityId: newConnection.target,
+          associationId: newConnection.source,
+          entityHandle: newConnection.targetHandle ?? undefined,
+          associationHandle: newConnection.sourceHandle ?? undefined,
+        });
+      }
+    },
+    [project.mcd, updateMcdLink]
   );
 
   const handleAutoLayout = () => {
@@ -205,8 +263,11 @@ export function McdView() {
         nodes={nodes}
         edges={edges}
         nodeTypes={mcdNodeTypes}
+        connectionMode={ConnectionMode.Loose}
+        edgesReconnectable
         onNodesChange={onNodesChange}
         onConnect={onConnect}
+        onReconnect={onReconnect}
         onNodeClick={(_, node) => {
           const map: Record<string, any> = {
             mcdEntity: 'mcd-entity',

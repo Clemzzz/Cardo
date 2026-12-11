@@ -6,6 +6,7 @@ import {
   MiniMap,
   Panel,
   MarkerType,
+  ConnectionMode,
   type Node,
   type Edge,
   type Connection,
@@ -18,7 +19,7 @@ import { mccNodeTypes } from '../canvas/mccNodes';
 import { computeAutoLayout } from '../utils/layout';
 
 export function MccView() {
-  const { project, theme, selectedItem, setSelectedItem, addMccFlow, applyMccPositions } = useProjectStore();
+  const { project, theme, selectedItem, setSelectedItem, addMccFlow, updateMccFlow, applyMccPositions } = useProjectStore();
   const isDark = theme === 'dark';
 
   const nodes: Node[] = useMemo(
@@ -39,6 +40,8 @@ export function MccView() {
         id: f.id,
         source: f.sourceActorId,
         target: f.targetActorId,
+        sourceHandle: f.sourceHandle,
+        targetHandle: f.targetHandle,
         label: `${f.number} : ${f.label}`,
         selected: selectedItem?.id === f.id,
         markerEnd: { type: MarkerType.ArrowClosed, color: selectedItem?.id === f.id ? '#38bdf8' : '#10b981' },
@@ -66,10 +69,30 @@ export function MccView() {
   const onConnect = useCallback(
     (connection: Connection) => {
       if (connection.source && connection.target) {
-        addMccFlow(connection.source, connection.target, 'Nouveau flux');
+        addMccFlow(
+          connection.source,
+          connection.target,
+          'Nouveau flux',
+          connection.sourceHandle ?? undefined,
+          connection.targetHandle ?? undefined
+        );
       }
     },
     [addMccFlow]
+  );
+
+  const onReconnect = useCallback(
+    (oldEdge: Edge, newConnection: Connection) => {
+      if (newConnection.source && newConnection.target) {
+        updateMccFlow(oldEdge.id, {
+          sourceActorId: newConnection.source,
+          targetActorId: newConnection.target,
+          sourceHandle: newConnection.sourceHandle ?? undefined,
+          targetHandle: newConnection.targetHandle ?? undefined,
+        });
+      }
+    },
+    [updateMccFlow]
   );
 
   const handleAutoLayout = () => {
@@ -87,8 +110,11 @@ export function MccView() {
         nodes={nodes}
         edges={edges}
         nodeTypes={mccNodeTypes}
+        connectionMode={ConnectionMode.Loose}
+        edgesReconnectable
         onNodesChange={onNodesChange}
         onConnect={onConnect}
+        onReconnect={onReconnect}
         onNodeClick={(_, n) => setSelectedItem({ kind: 'mcc-actor', id: n.id })}
         onEdgeClick={(_, e) => setSelectedItem({ kind: 'mcc-flow', id: e.id })}
         onPaneClick={() => setSelectedItem(null)}

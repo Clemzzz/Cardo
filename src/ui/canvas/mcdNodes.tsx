@@ -20,10 +20,10 @@ export function McdEntityNode({ data, selected }: NodeProps) {
             : 'border-black/[0.09] bg-white text-[#1D1D1F] shadow-[0_2px_12px_rgba(0,0,0,0.06)]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Left} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
-      <Handle type="source" position={RFPosition.Right} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
-      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
-      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Left} id="left" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Right} id="right" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
 
       <div
         className={`px-3.5 py-2 font-semibold text-center tracking-tight border-b ${
@@ -75,10 +75,10 @@ export function McdAssociationNode({ data, selected }: NodeProps) {
             : 'border-black/[0.12] bg-white text-[#1D1D1F] shadow-[0_2px_10px_rgba(0,0,0,0.05)]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Left} className="!bg-[#86868B] !border-white !w-2 !h-2" />
-      <Handle type="source" position={RFPosition.Right} className="!bg-[#86868B] !border-white !w-2 !h-2" />
-      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-[#86868B] !border-white !w-2 !h-2" />
-      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#86868B] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Left} id="left" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Right} id="right" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform" />
 
       <div className="font-semibold tracking-tight">{association.name}</div>
       {association.attributes.length > 0 && (
