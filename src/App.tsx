@@ -33,7 +33,8 @@ import { Inspector } from './ui/layout/Inspector';
 import { DiagnosticsPanel } from './ui/layout/DiagnosticsPanel';
 import { SqlImportModal } from './ui/components/SqlImportModal';
 import { CollabModal } from './ui/components/CollabModal';
-import { useCollabStore } from './store/useCollabStore';
+import { JoinRoomModal } from './ui/components/JoinRoomModal';
+import { extractRoomId, useCollabStore } from './store/useCollabStore';
 import { DictionaryView } from './ui/views/DictionaryView';
 import { McdView } from './ui/views/McdView';
 import { MldView } from './ui/views/MldView';
@@ -46,13 +47,15 @@ export default function App() {
   const { activeView, theme, undo, redo } = useProjectStore();
   const [sqlImportOpen, setSqlImportOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
+  const [pendingRoomId, setPendingRoomId] = useState<string | null>(null);
 
-  // Auto-join room if URL contains ?room=...
+  // Prompt for nickname when opening a shared ?room=... link
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const room = params.get('room');
     if (room && !useCollabStore.getState().roomId) {
-      useCollabStore.getState().joinRoom(room);
+      const clean = extractRoomId(room);
+      if (clean) setPendingRoomId(clean);
     }
   }, []);
 
@@ -102,6 +105,16 @@ export default function App() {
         <DiagnosticsPanel />
         <SqlImportModal open={sqlImportOpen} onClose={() => setSqlImportOpen(false)} />
         <CollabModal open={collabOpen} onClose={() => setCollabOpen(false)} />
+        <JoinRoomModal
+          roomId={pendingRoomId}
+          onJoined={() => setPendingRoomId(null)}
+          onCancel={() => {
+            setPendingRoomId(null);
+            const url = new URL(window.location.href);
+            url.searchParams.delete('room');
+            window.history.replaceState({}, '', url.toString());
+          }}
+        />
       </div>
     </StudioErrorBoundary>
   );
