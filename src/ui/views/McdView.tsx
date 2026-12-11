@@ -312,6 +312,7 @@ export function McdView() {
           }
         }}
         onPaneClick={() => setSelectedItem(null)}
+        deleteKeyCode={null}
         fitView
         colorMode={theme}
       >

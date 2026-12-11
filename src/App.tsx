@@ -34,7 +34,11 @@ import { DiagnosticsPanel } from './ui/layout/DiagnosticsPanel';
 import { SqlImportModal } from './ui/components/SqlImportModal';
 import { CollabModal } from './ui/components/CollabModal';
 import { JoinRoomModal } from './ui/components/JoinRoomModal';
+import { ShortcutsModal } from './ui/components/ShortcutsModal';
 import { extractRoomId, useCollabStore } from './store/useCollabStore';
+import { serializeProject } from './core/persistence';
+import { downloadTextFile } from './ui/utils/canvasExport';
+import type { ActiveView } from './store/useProjectStore';
 import { DictionaryView } from './ui/views/DictionaryView';
 import { McdView } from './ui/views/McdView';
 import { MldView } from './ui/views/MldView';
@@ -44,9 +48,10 @@ import { MctView } from './ui/views/MctView';
 import { MotView } from './ui/views/MotView';
 
 export default function App() {
-  const { activeView, theme, undo, redo } = useProjectStore();
+  const { activeView, theme } = useProjectStore();
   const [sqlImportOpen, setSqlImportOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [pendingRoomId, setPendingRoomId] = useState<string | null>(null);
 
   // Prompt for nickname when opening a shared ?room=... link
@@ -60,22 +65,160 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const VIEW_KEYS: Record<string, ActiveView> = {
+      '1': 'mcd',
+      '2': 'mld',
+      '3': 'mpd',
+      '4': 'dictionary',
+      '5': 'mcc',
+      '6': 'mct',
+      '7': 'mot',
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-        const tag = (e.target as HTMLElement)?.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        !!target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      const store = useProjectStore.getState();
+
+      // Escape closes open modals or clears selection
+      if (e.key === 'Escape') {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+          return;
+        }
+        if (collabOpen) {
+          setCollabOpen(false);
+          return;
+        }
+        if (sqlImportOpen) {
+          setSqlImportOpen(false);
+          return;
+        }
+        if (!isEditing && store.selectedItem) {
+          store.setSelectedItem(null);
+        }
+        return;
+      }
+
+      if (isEditing || pendingRoomId) return;
+
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      // Undo / Redo
+      if (mod && key === 'z' && !e.shiftKey) {
         e.preventDefault();
-        undo();
-      } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
-        const tag = (e.target as HTMLElement)?.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        store.undo();
+        return;
+      }
+      if (mod && (key === 'y' || (key === 'z' && e.shiftKey))) {
         e.preventDefault();
-        redo();
+        store.redo();
+        return;
+      }
+
+      // Save project (.merise.json)
+      if (mod && key === 's') {
+        e.preventDefault();
+        const slug =
+          store.project.metadata.name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '') || 'projet-merise';
+        downloadTextFile(`${slug}.merise.json`, serializeProject(store.project), 'application/json');
+        return;
+      }
+
+      // Generate / sync MLD from MCD
+      if (mod && key === 'g') {
+        e.preventDefault();
+        store.syncMldFromMcd();
+        store.setActiveView('mld');
+        return;
+      }
+
+      // Duplicate selected item
+      if (mod && key === 'd') {
+        e.preventDefault();
+        store.duplicateSelectedItem();
+        return;
+      }
+
+      // Ignore other single-key shortcuts when a modal is open or modifier keys are held
+      if (sqlImportOpen || collabOpen || shortcutsOpen || mod || e.altKey) return;
+
+      // Delete selected item (ONLY Delete / Suppr, never Backspace)
+      if (e.key === 'Delete') {
+        if (store.selectedItem) {
+          e.preventDefault();
+          store.deleteSelectedItem();
+        }
+        return;
+      }
+
+      // Arrow keys nudge selected canvas node (10px, or 1px with Shift)
+      if (
+        store.selectedItem &&
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+      ) {
+        e.preventDefault();
+        const step = e.shiftKey ? 1 : 10;
+        if (e.key === 'ArrowUp') store.nudgeSelectedItem(0, -step);
+        if (e.key === 'ArrowDown') store.nudgeSelectedItem(0, step);
+        if (e.key === 'ArrowLeft') store.nudgeSelectedItem(-step, 0);
+        if (e.key === 'ArrowRight') store.nudgeSelectedItem(step, 0);
+        return;
+      }
+
+      // Help cheatsheet (?)
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+        return;
+      }
+
+      // Switch views (1..7)
+      if (VIEW_KEYS[e.key]) {
+        e.preventDefault();
+        store.setActiveView(VIEW_KEYS[e.key]);
+        return;
+      }
+
+      // Quick-create shortcuts per active view
+      if (key === 'e') {
+        if (store.activeView === 'mcd') {
+          e.preventDefault();
+          store.addMcdEntity(`Entite_${store.project.mcd.entities.length + 1}`);
+        } else if (store.activeView === 'mct') {
+          e.preventDefault();
+          store.addMctEvent('Événement déclencheur', 'trigger');
+        }
+      } else if (key === 'a') {
+        if (store.activeView === 'mcd') {
+          e.preventDefault();
+          store.addMcdAssociation(`Assoc_${store.project.mcd.associations.length + 1}`);
+        } else if (store.activeView === 'mcc') {
+          e.preventDefault();
+          store.addMccActor('Acteur interne', 'internal');
+        }
+      } else if (key === 'n' && store.activeView === 'mcd') {
+        e.preventDefault();
+        store.addMcdNote();
+      } else if (key === 'c' && store.activeView === 'mcd') {
+        e.preventDefault();
+        store.addMcdConstraint('CIF');
       }
     };
+
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo]);
+  }, [sqlImportOpen, collabOpen, shortcutsOpen, pendingRoomId]);
 
   const isDark = theme === 'dark';
 
@@ -102,9 +245,10 @@ export default function App() {
           <Inspector />
         </div>
 
-        <DiagnosticsPanel />
+        <DiagnosticsPanel onOpenShortcuts={() => setShortcutsOpen(true)} />
         <SqlImportModal open={sqlImportOpen} onClose={() => setSqlImportOpen(false)} />
         <CollabModal open={collabOpen} onClose={() => setCollabOpen(false)} />
+        <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
         <JoinRoomModal
           roomId={pendingRoomId}
           onJoined={() => setPendingRoomId(null)}

@@ -118,6 +118,7 @@ export function MldView() {
         onReconnect={onReconnect}
         onNodeClick={(_, node) => setSelectedItem({ kind: 'mld-table', id: node.id })}
         onPaneClick={() => setSelectedItem(null)}
+        deleteKeyCode={null}
         fitView
         colorMode={theme}
       >

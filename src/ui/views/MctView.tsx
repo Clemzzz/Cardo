@@ -180,6 +180,7 @@ export function MctView() {
           if (n.type && map[n.type]) setSelectedItem({ kind: map[n.type], id: n.id });
         }}
         onPaneClick={() => setSelectedItem(null)}
+        deleteKeyCode={null}
         fitView
         colorMode={theme}
       >

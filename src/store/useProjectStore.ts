@@ -113,6 +113,9 @@ interface ProjectStoreState {
   toggleTheme: () => void;
   undo: () => void;
   redo: () => void;
+  deleteSelectedItem: () => void;
+  duplicateSelectedItem: () => void;
+  nudgeSelectedItem: (dx: number, dy: number) => void;
 
   // Project lifecycle
   updateMetadata: (patch: Partial<MeriseProject['metadata']>) => void;
@@ -276,6 +279,184 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         canUndo: true,
         canRedo: newFuture.length > 0,
       });
+    },
+
+    deleteSelectedItem: () => {
+      const s = get();
+      const sel = s.selectedItem;
+      if (!sel) return;
+      switch (sel.kind) {
+        case 'dictionary':
+          s.deleteDictionaryEntry(sel.id);
+          set({ selectedItem: null });
+          break;
+        case 'mcd-entity':
+          s.deleteMcdEntity(sel.id);
+          break;
+        case 'mcd-association':
+          s.deleteMcdAssociation(sel.id);
+          break;
+        case 'mcd-link':
+          s.deleteMcdLink(sel.id);
+          break;
+        case 'mcd-inheritance':
+          s.deleteMcdInheritance(sel.id);
+          break;
+        case 'mcd-constraint':
+          s.deleteMcdConstraint(sel.id);
+          break;
+        case 'mcd-note':
+          s.deleteMcdNote(sel.id);
+          break;
+        case 'mld-table':
+          s.deleteMldTable(sel.id);
+          break;
+        case 'mcc-actor':
+          s.deleteMccActor(sel.id);
+          break;
+        case 'mcc-flow':
+          s.deleteMccFlow(sel.id);
+          break;
+        case 'mct-event':
+          s.deleteMctEvent(sel.id);
+          break;
+        case 'mct-sync':
+          s.deleteMctSync(sel.id);
+          break;
+        case 'mct-operation':
+          s.deleteMctOperation(sel.id);
+          break;
+        case 'mot-task':
+          s.deleteMotTask(sel.id);
+          break;
+      }
+    },
+
+    duplicateSelectedItem: () => {
+      const s = get();
+      const sel = s.selectedItem;
+      if (!sel) return;
+
+      if (sel.kind === 'mcd-entity') {
+        const orig = s.project.mcd.entities.find((e) => e.id === sel.id);
+        if (!orig) return;
+        const id = createId('ent');
+        const newName = `${orig.name}_copie`;
+        commit(
+          (d) => {
+            d.mcd.entities.push({
+              ...orig,
+              id,
+              name: newName,
+              code: toCode(newName),
+              position: { x: orig.position.x + 40, y: orig.position.y + 40 },
+              attributes: orig.attributes.map((a) => ({ ...a })),
+            });
+          },
+          { markMldStale: true }
+        );
+        set({ selectedItem: { kind: 'mcd-entity', id } });
+      } else if (sel.kind === 'mcd-association') {
+        const orig = s.project.mcd.associations.find((a) => a.id === sel.id);
+        if (!orig) return;
+        const id = createId('assoc');
+        const newName = `${orig.name}_copie`;
+        commit(
+          (d) => {
+            d.mcd.associations.push({
+              ...orig,
+              id,
+              name: newName,
+              code: toCode(newName),
+              position: { x: orig.position.x + 40, y: orig.position.y + 40 },
+              attributes: orig.attributes.map((a) => ({ ...a })),
+            });
+          },
+          { markMldStale: true }
+        );
+        set({ selectedItem: { kind: 'mcd-association', id } });
+      } else if (sel.kind === 'mcd-note') {
+        const orig = s.project.mcd.notes.find((n) => n.id === sel.id);
+        if (!orig) return;
+        s.addMcdNote(orig.text, { x: orig.position.x + 40, y: orig.position.y + 40 });
+      } else if (sel.kind === 'mcc-actor') {
+        const orig = s.project.mcc.actors.find((a) => a.id === sel.id);
+        if (!orig) return;
+        s.addMccActor(`${orig.name} (copie)`, orig.kind, { x: orig.position.x + 40, y: orig.position.y + 40 });
+      } else if (sel.kind === 'mct-event') {
+        const orig = s.project.mct.events.find((e) => e.id === sel.id);
+        if (!orig) return;
+        s.addMctEvent(`${orig.name} (copie)`, orig.kind, { x: orig.position.x + 40, y: orig.position.y + 40 });
+      } else if (sel.kind === 'mct-operation') {
+        const orig = s.project.mct.operations.find((o) => o.id === sel.id);
+        if (!orig) return;
+        const id = createId('op');
+        commit((d) => {
+          d.mct.operations.push({
+            ...orig,
+            id,
+            name: `${orig.name} (copie)`,
+            actions: [...orig.actions],
+            emissionRules: orig.emissionRules.map((r) => ({ ...r, id: createId('rule'), resultEventIds: [] })),
+            position: { x: orig.position.x + 40, y: orig.position.y + 40 },
+          });
+        });
+        set({ selectedItem: { kind: 'mct-operation', id } });
+      } else if (sel.kind === 'mot-task') {
+        const orig = s.project.mot.tasks.find((t) => t.id === sel.id);
+        if (!orig) return;
+        s.addMotTask(orig.phaseId, orig.workstationId, `${orig.name} (copie)`, orig.mode);
+      }
+    },
+
+    nudgeSelectedItem: (dx, dy) => {
+      const s = get();
+      const sel = s.selectedItem;
+      if (!sel) return;
+
+      if (
+        sel.kind === 'mcd-entity' ||
+        sel.kind === 'mcd-association' ||
+        sel.kind === 'mcd-inheritance' ||
+        sel.kind === 'mcd-constraint' ||
+        sel.kind === 'mcd-note'
+      ) {
+        const list =
+          sel.kind === 'mcd-entity'
+            ? s.project.mcd.entities
+            : sel.kind === 'mcd-association'
+              ? s.project.mcd.associations
+              : sel.kind === 'mcd-inheritance'
+                ? s.project.mcd.inheritances
+                : sel.kind === 'mcd-constraint'
+                  ? s.project.mcd.constraints
+                  : s.project.mcd.notes;
+        const item = list.find((x) => x.id === sel.id);
+        if (item) {
+          s.applyMcdPositions({ [sel.id]: { x: item.position.x + dx, y: item.position.y + dy } });
+        }
+      } else if (sel.kind === 'mld-table') {
+        const item = s.project.mld.tables.find((t) => t.id === sel.id);
+        if (item) {
+          s.applyMldPositions({ [sel.id]: { x: item.position.x + dx, y: item.position.y + dy } });
+        }
+      } else if (sel.kind === 'mcc-actor') {
+        const item = s.project.mcc.actors.find((a) => a.id === sel.id);
+        if (item) {
+          s.applyMccPositions({ [sel.id]: { x: item.position.x + dx, y: item.position.y + dy } });
+        }
+      } else if (sel.kind === 'mct-event' || sel.kind === 'mct-sync' || sel.kind === 'mct-operation') {
+        const list =
+          sel.kind === 'mct-event'
+            ? s.project.mct.events
+            : sel.kind === 'mct-sync'
+              ? s.project.mct.syncs
+              : s.project.mct.operations;
+        const item = list.find((x) => x.id === sel.id);
+        if (item) {
+          s.applyMctPositions({ [sel.id]: { x: item.position.x + dx, y: item.position.y + dy } });
+        }
+      }
     },
 
     updateMetadata: (patch) =>

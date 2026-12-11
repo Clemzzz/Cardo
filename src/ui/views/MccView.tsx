@@ -123,6 +123,7 @@ export function MccView() {
         onNodeClick={(_, n) => setSelectedItem({ kind: 'mcc-actor', id: n.id })}
         onEdgeClick={(_, e) => setSelectedItem({ kind: 'mcc-flow', id: e.id })}
         onPaneClick={() => setSelectedItem(null)}
+        deleteKeyCode={null}
         fitView
         colorMode={theme}
       >

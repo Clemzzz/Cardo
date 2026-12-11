@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Keyboard } from 'lucide-react';
 import { useProjectStore, type ActiveView, type SelectedItemKind } from '../../store/useProjectStore';
 import { validateProject } from '../../core/validator';
 import type { ValidationDiagnostic } from '../../core/types';
@@ -25,7 +25,11 @@ function guessSelectionKind(diag: ValidationDiagnostic): SelectedItemKind | null
   return null;
 }
 
-export function DiagnosticsPanel() {
+interface DiagnosticsPanelProps {
+  onOpenShortcuts?: () => void;
+}
+
+export function DiagnosticsPanel({ onOpenShortcuts }: DiagnosticsPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const { project, theme, setActiveView, setSelectedItem } = useProjectStore();
   const isDark = theme === 'dark';
@@ -50,31 +54,48 @@ export function DiagnosticsPanel() {
           : 'bg-white border-[#E2E8F0] text-[#334155]'
       }`}
     >
-      <button
-        onClick={() => setExpanded((v) => !v)}
-        className={`flex w-full items-center justify-between px-4 py-1.5 text-xs cursor-pointer transition ${
-          isDark ? 'hover:bg-white/5' : 'hover:bg-[#F8FAFC]'
-        }`}
-      >
-        <div className="flex items-center gap-3">
-          <span className={`font-semibold ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>Cohérence Merise</span>
-          {errorCount === 0 && warnCount === 0 ? (
-            <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Aucun problème détecté
-            </span>
-          ) : (
-            <>
-              <span className="flex items-center gap-1 text-rose-600">
-                <AlertCircle className="h-3.5 w-3.5" /> {errorCount} erreur{errorCount > 1 ? 's' : ''}
+      <div className="flex items-center justify-between">
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className={`flex flex-1 items-center justify-between px-4 py-1.5 text-xs cursor-pointer transition ${
+            isDark ? 'hover:bg-white/5' : 'hover:bg-[#F8FAFC]'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <span className={`font-semibold ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>Cohérence Merise</span>
+            {errorCount === 0 && warnCount === 0 ? (
+              <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5" /> Aucun problème détecté
               </span>
-              <span className="flex items-center gap-1 text-amber-600">
-                <AlertTriangle className="h-3.5 w-3.5" /> {warnCount} avertissement{warnCount > 1 ? 's' : ''}
-              </span>
-            </>
-          )}
-        </div>
-        {expanded ? <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" /> : <ChevronUp className="h-3.5 w-3.5 text-[#64748B]" />}
-      </button>
+            ) : (
+              <>
+                <span className="flex items-center gap-1 text-rose-600">
+                  <AlertCircle className="h-3.5 w-3.5" /> {errorCount} erreur{errorCount > 1 ? 's' : ''}
+                </span>
+                <span className="flex items-center gap-1 text-amber-600">
+                  <AlertTriangle className="h-3.5 w-3.5" /> {warnCount} avertissement{warnCount > 1 ? 's' : ''}
+                </span>
+              </>
+            )}
+          </div>
+          {expanded ? <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" /> : <ChevronUp className="h-3.5 w-3.5 text-[#64748B]" />}
+        </button>
+
+        {onOpenShortcuts && (
+          <button
+            onClick={onOpenShortcuts}
+            title="Raccourcis clavier (?)"
+            className={`flex items-center gap-1.5 border-l px-3 py-1.5 text-xs font-medium cursor-pointer transition ${
+              isDark
+                ? 'border-[#27272A] text-[#94A3B8] hover:bg-white/5 hover:text-white'
+                : 'border-[#E2E8F0] text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+            }`}
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Raccourcis</span>
+          </button>
+        )}
+      </div>
 
       {expanded && (
         <div

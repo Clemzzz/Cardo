@@ -77,4 +77,27 @@ describe('useProjectStore & reportExporter', () => {
     expect(html).toContain('<!DOCTYPE html>');
     expect(html).toContain('Gestion de Commandes');
   });
+
+  it('supports deleteSelectedItem, duplicateSelectedItem, and nudgeSelectedItem', () => {
+    const store = useProjectStore.getState();
+    const id = store.addMcdEntity('Facture', { x: 100, y: 200 });
+    expect(useProjectStore.getState().selectedItem).toEqual({ kind: 'mcd-entity', id });
+
+    // Nudge
+    useProjectStore.getState().nudgeSelectedItem(10, -5);
+    expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === id)?.position).toEqual({ x: 110, y: 195 });
+
+    // Duplicate
+    useProjectStore.getState().duplicateSelectedItem();
+    const dupSel = useProjectStore.getState().selectedItem;
+    expect(dupSel?.kind).toBe('mcd-entity');
+    expect(dupSel?.id).not.toBe(id);
+    const dupEnt = useProjectStore.getState().project.mcd.entities.find((e) => e.id === dupSel!.id);
+    expect(dupEnt?.position).toEqual({ x: 150, y: 235 });
+
+    // Delete selected (the duplicate)
+    useProjectStore.getState().deleteSelectedItem();
+    expect(useProjectStore.getState().selectedItem).toBeNull();
+    expect(useProjectStore.getState().project.mcd.entities.some((e) => e.id === dupSel!.id)).toBe(false);
+  });
 });
