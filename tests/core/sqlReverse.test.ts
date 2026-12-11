@@ -98,4 +98,25 @@ describe('SQL reverse engineering (sqlToMld & mldToMcd)', () => {
     expect(link.cardinalityMin).toBe('1');
     expect(link.cardinalityMax).toBe('1');
   });
+
+  it('parses schema-qualified quoted names, multi-word types, NVARCHAR(MAX), trailing WITH clauses, and ALTER TABLE ADD PRIMARY KEY', () => {
+    const sql = `
+      CREATE TABLE "public"."my_users" (
+        "id_user" INTEGER NOT NULL,
+        "full_name" CHARACTER VARYING(120) NOT NULL,
+        "bio" NVARCHAR(MAX)
+      ) WITH (OIDS=FALSE);
+
+      ALTER TABLE "public"."my_users" ADD CONSTRAINT pk_my_users PRIMARY KEY ("id_user");
+    `;
+    const { mld, warnings } = parseSqlToMld(sql);
+    expect(warnings).toEqual([]);
+    expect(mld.tables).toHaveLength(1);
+    const tbl = mld.tables[0];
+    expect(tbl.name).toBe('my_users');
+    expect(tbl.columns.find((c) => c.name === 'id_user')?.isPrimaryKey).toBe(true);
+    expect(tbl.columns.find((c) => c.name === 'full_name')?.logicalType).toBe('VARCHAR');
+    expect(tbl.columns.find((c) => c.name === 'full_name')?.length).toBe(120);
+    expect(tbl.columns.find((c) => c.name === 'bio')?.logicalType).toBe('TEXT');
+  });
 });

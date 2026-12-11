@@ -53,19 +53,55 @@ function stripSqlComments(sql: string): string {
 
 function unquote(ident: string): string {
   const s = ident.trim();
+  // Split schema.table outside of quotes first
+  const parts: string[] = [];
+  let cur = '';
+  let quoteChar: string | null = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quoteChar) {
+      cur += ch;
+      if ((quoteChar === '[' && ch === ']') || ch === quoteChar) quoteChar = null;
+    } else if (ch === '"' || ch === '`' || ch === '[') {
+      quoteChar = ch;
+      cur += ch;
+    } else if (ch === '.') {
+      parts.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) parts.push(cur.trim());
+
+  const target = parts[parts.length - 1] ?? s;
   if (
-    (s.startsWith('`') && s.endsWith('`')) ||
-    (s.startsWith('"') && s.endsWith('"')) ||
-    (s.startsWith('[') && s.endsWith(']'))
+    (target.startsWith('`') && target.endsWith('`')) ||
+    (target.startsWith('"') && target.endsWith('"')) ||
+    (target.startsWith('[') && target.endsWith(']'))
   ) {
-    return s.slice(1, -1).trim();
+    return target.slice(1, -1).trim();
   }
-  // Handle schema.table -> take table part
-  if (s.includes('.')) {
-    const parts = s.split('.');
-    return unquote(parts[parts.length - 1]);
+  return target;
+}
+
+function extractBalancedBody(stmt: string, openIdx: number): string | null {
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = openIdx; i < stmt.length; i++) {
+    const ch = stmt[i];
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle) inDouble = !inDouble;
+    else if (!inSingle && !inDouble) {
+      if (ch === '(') depth++;
+      else if (ch === ')') {
+        depth--;
+        if (depth === 0) return stmt.slice(openIdx + 1, i);
+      }
+    }
   }
-  return s;
+  return null;
 }
 
 function splitTopLevel(input: string, sep = ','): string[] {
@@ -120,8 +156,9 @@ function mapSqlTypeToLogical(rawType: string): {
   if (base === 'DATE') return { logicalType: 'DATE' };
   if (base === 'TIME') return { logicalType: 'TIME' };
   if (base.includes('BLOB') || base.includes('BYTEA') || base.includes('BINARY')) return { logicalType: 'BLOB' };
+  if (/\(\s*MAX\s*\)$/i.test(upper)) return { logicalType: 'TEXT' };
   if (base.includes('TEXT') || base.includes('CLOB')) return { logicalType: 'TEXT' };
-  if (base.includes('CHAR')) return { logicalType: 'VARCHAR', length: n1 ?? 255 };
+  if (base.includes('CHAR') || base.includes('VARYING')) return { logicalType: 'VARCHAR', length: n1 ?? 255 };
   return { logicalType: 'VARCHAR', length: n1 };
 }
 
@@ -147,18 +184,25 @@ export function parseSqlToMld(sql: string): { mld: MldModel; warnings: string[] 
   const warnings: string[] = [];
   const tables: MldTable[] = [];
   const pendingFks: PendingFk[] = [];
+  const pendingPks: { tableName: string; colNames: string[] }[] = [];
+  const pendingUniques: { tableName: string; colNames: string[] }[] = [];
 
   for (const stmt of statements) {
     const trimmed = stmt.trim();
     if (!trimmed) continue;
 
     // CREATE TABLE
-    const createMatch = trimmed.match(
-      /^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([`"[\]\w.]+)\s*\(([\s\S]*)\)/i
+    const createHead = trimmed.match(
+      /^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?((?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+)(?:\.(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+))?)\s*\(/i
     );
-    if (createMatch) {
-      const tableName = unquote(createMatch[1]).toLowerCase();
-      const body = createMatch[2];
+    if (createHead) {
+      const openIdx = trimmed.indexOf('(', createHead[0].length - 1);
+      const body = extractBalancedBody(trimmed, openIdx);
+      if (body === null) {
+        warnings.push(`Parenthèse non fermée dans CREATE TABLE : ${trimmed.slice(0, 60)}`);
+        continue;
+      }
+      const tableName = unquote(createHead[1]).toLowerCase();
       const tableId = `tbl_sql_${tableName}`;
       const items = splitTopLevel(body, ',');
       const columns: MldColumn[] = [];
@@ -216,9 +260,9 @@ export function parseSqlToMld(sql: string): { mld: MldModel; warnings: string[] 
           continue;
         }
 
-        // Column definition
+        // Column definition (supports quoted identifiers & multi-word types like CHARACTER VARYING(100))
         const colMatch = item.match(
-          /^([`"[\]\w]+)\s+([A-Za-z0-9_]+(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\)|(?:\s*\(\s*MAX\s*\)))?)([\s\S]*)/i
+          /^(`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+)\s+((?:CHARACTER\s+VARYING|DOUBLE\s+PRECISION|TIME\s+WITHOUT\s+TIME\s+ZONE|TIMESTAMP\s+WITHOUT\s+TIME\s+ZONE|TIMESTAMP\s+WITH\s+TIME\s+ZONE|[A-Za-z0-9_]+)(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\)|(?:\s*\(\s*MAX\s*\)))?)([\s\S]*)/i
         );
         if (!colMatch) {
           warnings.push(`Définition ignorée dans ${tableName} : ${item.slice(0, 60)}`);
@@ -323,6 +367,29 @@ export function parseSqlToMld(sql: string): { mld: MldModel; warnings: string[] 
       continue;
     }
 
+    // ALTER TABLE ... ADD CONSTRAINT ... PRIMARY KEY / UNIQUE
+    const alterPk = trimmed.match(
+      /^ALTER\s+TABLE\s+((?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+)(?:\.(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+))?)\s+ADD\s+(?:CONSTRAINT\s+(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+)\s+)?PRIMARY\s+KEY\s*\(([^)]+)\)/i
+    );
+    if (alterPk) {
+      pendingPks.push({
+        tableName: unquote(alterPk[1]).toLowerCase(),
+        colNames: splitTopLevel(alterPk[2], ',').map((c) => unquote(c).toLowerCase()),
+      });
+      continue;
+    }
+
+    const alterUq = trimmed.match(
+      /^ALTER\s+TABLE\s+((?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+)(?:\.(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+))?)\s+ADD\s+(?:CONSTRAINT\s+(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w]+)\s+)?UNIQUE\s*\(([^)]+)\)/i
+    );
+    if (alterUq) {
+      pendingUniques.push({
+        tableName: unquote(alterUq[1]).toLowerCase(),
+        colNames: splitTopLevel(alterUq[2], ',').map((c) => unquote(c).toLowerCase()),
+      });
+      continue;
+    }
+
     // Ignore DROP / CREATE INDEX silently; warn on everything else
     if (/^(DROP\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|SET\b|USE\b)/i.test(trimmed)) {
       continue;
@@ -331,8 +398,36 @@ export function parseSqlToMld(sql: string): { mld: MldModel; warnings: string[] 
     warnings.push(`Instruction SQL non prise en charge ignorée : ${trimmed.slice(0, 60)}`);
   }
 
-  // Resolve pending FKs
+  // Resolve pending PKs, UNIQUEs and FKs
   const tablesByName = new Map(tables.map((t) => [t.name, t]));
+  for (const pk of pendingPks) {
+    const tbl = tablesByName.get(pk.tableName);
+    if (!tbl) continue;
+    for (const cn of pk.colNames) {
+      const col = tbl.columns.find((c) => c.name === cn);
+      if (col) {
+        col.isPrimaryKey = true;
+        col.nullable = false;
+      }
+    }
+  }
+  for (const uq of pendingUniques) {
+    const tbl = tablesByName.get(uq.tableName);
+    if (!tbl) continue;
+    const colIds = uq.colNames
+      .map((cn) => tbl.columns.find((c) => c.name === cn)?.id)
+      .filter((id): id is string => Boolean(id));
+    if (colIds.length === 1) {
+      const col = tbl.columns.find((c) => c.id === colIds[0]);
+      if (col) col.isUnique = true;
+    } else if (colIds.length > 1) {
+      tbl.uniqueConstraints.push({
+        id: `uq_${tbl.name}_${tbl.uniqueConstraints.length + 1}`,
+        name: `uq_${tbl.name}_${tbl.uniqueConstraints.length + 1}`,
+        columnIds: colIds,
+      });
+    }
+  }
   for (const fk of pendingFks) {
     const srcTable = tablesByName.get(fk.sourceTableName);
     const refTable = tablesByName.get(fk.refTableName);

@@ -285,6 +285,7 @@ export function transformMcdToMld(
 
       const refPks = refTable.columns.filter((c) => c.isPrimaryKey);
       const fkNullable = fkSide.isRelativeIdentifier ? false : fkSide.cardinalityMin === '0';
+      const migratedColIds: string[] = [];
 
       for (const pk of refPks) {
         const colName = uniqueColumnName(
@@ -292,21 +293,31 @@ export function transformMcdToMld(
           pk.name,
           isReflexive ? fkSide.role || 'ref' : fkSide.role
         );
+        const colId = `col_${fkSide.entityId}_fk_${fkSide.id}_${colName}`;
         fkTable.columns.push({
-          id: `col_${fkSide.entityId}_fk_${fkSide.id}_${colName}`,
+          id: colId,
           name: colName,
           logicalType: pk.logicalType,
           length: pk.length,
           precision: pk.precision,
           isPrimaryKey: fkSide.isRelativeIdentifier,
           isForeignKey: true,
-          isUnique,
+          isUnique: isUnique && refPks.length === 1,
           nullable: fkNullable,
           references: {
             tableId: refTable.id,
             columnId: pk.id,
             onDelete: fkSide.isRelativeIdentifier ? 'CASCADE' : 'RESTRICT',
           },
+        });
+        migratedColIds.push(colId);
+      }
+
+      if (isUnique && migratedColIds.length > 1) {
+        fkTable.uniqueConstraints.push({
+          id: `uq_${fkSide.id}`,
+          name: `uq_${fkTable.name}_${refTable.name}`,
+          columnIds: migratedColIds,
         });
       }
 

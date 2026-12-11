@@ -345,17 +345,79 @@ export function Inspector() {
             <label className={labelCls}>Libellé / Description</label>
             <input className={inputCls} value={c.label ?? ''} onChange={(e) => store.updateMcdConstraint(c.id, { label: e.target.value })} />
           </div>
-          {c.type === 'CIF' && (
+          {c.type === 'CIF' ? (
+            <>
+              <div>
+                <label className={labelCls}>Association n-aire concernée</label>
+                <select
+                  className={inputCls}
+                  value={c.associationId ?? ''}
+                  onChange={(e) => store.updateMcdConstraint(c.id, { associationId: e.target.value || undefined })}
+                >
+                  <option value="">— Sélectionner —</option>
+                  {project.mcd.associations.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Entités déterminantes (sources)</label>
+                <div className="space-y-1 max-h-28 overflow-y-auto">
+                  {project.mcd.entities.map((e) => {
+                    const checked = c.sourceIds.includes(e.id);
+                    return (
+                      <label key={e.id} className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const next = checked
+                              ? c.sourceIds.filter((id) => id !== e.id)
+                              : [...c.sourceIds, e.id];
+                            store.updateMcdConstraint(c.id, { sourceIds: next });
+                          }}
+                        />
+                        {e.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <label className={labelCls}>Entité déterminée (cible)</label>
+                <select
+                  className={inputCls}
+                  value={c.targetIds[0] ?? ''}
+                  onChange={(e) =>
+                    store.updateMcdConstraint(c.id, { targetIds: e.target.value ? [e.target.value] : [] })
+                  }
+                >
+                  <option value="">— Sélectionner —</option>
+                  {project.mcd.entities.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                </select>
+              </div>
+            </>
+          ) : (
             <div>
-              <label className={labelCls}>Association n-aire concernée</label>
-              <select
-                className={inputCls}
-                value={c.associationId ?? ''}
-                onChange={(e) => store.updateMcdConstraint(c.id, { associationId: e.target.value || undefined })}
-              >
-                <option value="">— Sélectionner —</option>
-                {project.mcd.associations.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
+              <label className={labelCls}>Associations concernées</label>
+              <div className="space-y-1 max-h-28 overflow-y-auto">
+                {project.mcd.associations.map((a) => {
+                  const checked = c.sourceIds.includes(a.id);
+                  return (
+                    <label key={a.id} className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          const next = checked
+                            ? c.sourceIds.filter((id) => id !== a.id)
+                            : [...c.sourceIds, a.id];
+                          store.updateMcdConstraint(c.id, { sourceIds: next });
+                        }}
+                      />
+                      {a.name}
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

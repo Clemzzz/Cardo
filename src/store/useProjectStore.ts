@@ -800,6 +800,15 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
 
     importSql: (sql, mode) => {
       const { mld, warnings } = parseSqlToMld(sql);
+      if (mld.tables.length === 0) {
+        return {
+          tableCount: 0,
+          warnings:
+            warnings.length > 0
+              ? warnings
+              : ['Aucune instruction CREATE TABLE détectée dans le script SQL.'],
+        };
+      }
       const { mcd, dictionary } = inferMcdFromMld(mld);
       commit((d) => {
         if (mode === 'new-project') {

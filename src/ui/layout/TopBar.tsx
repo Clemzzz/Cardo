@@ -79,16 +79,16 @@ export function TopBar({ onOpenSqlImport }: TopBarProps) {
       }`}
     >
       {/* Left: Brand & Project title */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <div className="flex items-center gap-1.5 font-bold text-sm tracking-tight text-blue-500 shrink-0">
           <Boxes className="h-4 w-4" />
-          <span>Merise Studio</span>
+          <span className="hidden xl:inline">Merise Studio</span>
         </div>
-        <span className="opacity-30">/</span>
+        <span className="hidden xl:inline opacity-30">/</span>
         <input
           value={project.metadata.name}
           onChange={(e) => updateMetadata({ name: e.target.value })}
-          className={`w-40 truncate rounded px-1.5 py-0.5 text-xs font-medium bg-transparent hover:bg-slate-500/15 focus:outline-none focus:ring-1 focus:ring-blue-500`}
+          className="w-28 xl:w-40 truncate rounded px-1.5 py-0.5 text-xs font-medium bg-transparent hover:bg-slate-500/15 focus:outline-none focus:ring-1 focus:ring-blue-500"
           title="Nom du projet"
         />
 
@@ -132,7 +132,7 @@ export function TopBar({ onOpenSqlImport }: TopBarProps) {
       </div>
 
       {/* Center: 7 Merise Model Tabs */}
-      <nav className="flex items-center gap-0.5 overflow-x-auto">
+      <nav className="flex flex-1 min-w-0 items-center justify-center gap-0.5 overflow-x-auto">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeView === tab.id;

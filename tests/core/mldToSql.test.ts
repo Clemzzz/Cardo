@@ -146,4 +146,41 @@ describe('mldToSql', () => {
     expect(sql).toContain('CREATE UNIQUE INDEX `IDX_EMAIL` ON `CLIENT_PRO` (`EMAIL_PRO`);');
     expect(sql).toContain('-- Contrainte Merise 2 [X]');
   });
+
+  it('groups composite-PK foreign keys into a single multi-column FOREIGN KEY clause', () => {
+    const mld: MldModel = {
+      isStale: false,
+      manualOverrides: {},
+      tables: [
+        {
+          id: 't_parent',
+          name: 'ligne',
+          sourceKind: 'entity',
+          position: { x: 0, y: 0 },
+          columns: [
+            { id: 'p1', name: 'id_facture', logicalType: 'INT', isPrimaryKey: true, isForeignKey: false, isUnique: false, nullable: false },
+            { id: 'p2', name: 'num_ligne', logicalType: 'INT', isPrimaryKey: true, isForeignKey: false, isUnique: false, nullable: false },
+          ],
+          indexes: [],
+          uniqueConstraints: [],
+        },
+        {
+          id: 't_child',
+          name: 'remise',
+          sourceKind: 'entity',
+          position: { x: 0, y: 0 },
+          columns: [
+            { id: 'c0', name: 'id_remise', logicalType: 'INT', isPrimaryKey: true, isForeignKey: false, isUnique: false, nullable: false },
+            { id: 'col_e_fk_l1_id_facture', name: 'id_facture', logicalType: 'INT', isPrimaryKey: false, isForeignKey: true, isUnique: false, nullable: false, references: { tableId: 't_parent', columnId: 'p1', onDelete: 'CASCADE' } },
+            { id: 'col_e_fk_l1_num_ligne', name: 'num_ligne', logicalType: 'INT', isPrimaryKey: false, isForeignKey: true, isUnique: false, nullable: false, references: { tableId: 't_parent', columnId: 'p2', onDelete: 'CASCADE' } },
+          ],
+          indexes: [],
+          uniqueConstraints: [],
+        },
+      ],
+    };
+
+    const sql = generateSqlDdl(mld, defaultMpd('postgresql'));
+    expect(sql).toContain('FOREIGN KEY (id_facture, num_ligne) REFERENCES ligne (id_facture, num_ligne) ON DELETE CASCADE');
+  });
 });

@@ -38,4 +38,22 @@ describe('persistence & sampleProject', () => {
     expect(missing.ok).toBe(false);
     if (!missing.ok) expect(missing.error).toMatch(/incomplet|manquant/i);
   });
+
+  it('rejects partially corrupted nested structures when top-level keys exist', () => {
+    const hollow = parseProjectJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        metadata: {},
+        dictionary: [],
+        mcd: {},
+        mld: {},
+        mpd: {},
+        mcc: {},
+        mct: {},
+        mot: {},
+      })
+    );
+    expect(hollow.ok).toBe(false);
+    if (!hollow.ok) expect(hollow.error).toMatch(/invalide|incomplet|corrompu/i);
+  });
 });

@@ -115,5 +115,39 @@ export function parseProjectJson(
     };
   }
 
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const checkArrays = (sectionName: string, section: unknown, keys: string[]): string | null => {
+    if (!isObj(section)) return `Section « ${sectionName} » invalide.`;
+    for (const k of keys) {
+      if (!Array.isArray(section[k])) {
+        return `Projet corrompu : « ${sectionName}.${k} » doit être une liste.`;
+      }
+    }
+    return null;
+  };
+
+  if (!isObj(obj.metadata) || typeof obj.metadata.name !== 'string') {
+    return { ok: false, error: 'Projet invalide : métadonnées incomplètes (metadata.name manquant).' };
+  }
+
+  const sectionError =
+    checkArrays('mcd', obj.mcd, ['entities', 'associations', 'links', 'inheritances', 'constraints', 'notes']) ??
+    checkArrays('mld', obj.mld, ['tables']) ??
+    checkArrays('mcc', obj.mcc, ['actors', 'flows']) ??
+    checkArrays('mct', obj.mct, ['events', 'syncs', 'operations']) ??
+    checkArrays('mot', obj.mot, ['workstations', 'phases', 'tasks']);
+
+  if (sectionError) {
+    return { ok: false, error: sectionError };
+  }
+
+  if (!isObj((obj.mld as Record<string, unknown>).manualOverrides)) {
+    return { ok: false, error: 'Projet corrompu : « mld.manualOverrides » est invalide.' };
+  }
+  if (!isObj(obj.mpd) || !isObj((obj.mpd as Record<string, unknown>).options) || !isObj((obj.mpd as Record<string, unknown>).tableOptions)) {
+    return { ok: false, error: 'Projet corrompu : « mpd.options » ou « mpd.tableOptions » manquant.' };
+  }
+
   return { ok: true, project: parsed as MeriseProject };
 }

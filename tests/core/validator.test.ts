@@ -125,4 +125,11 @@ describe('validateProject & importMctOperationsIntoMot', () => {
     const mot2 = importMctOperationsIntoMot(sample.mct, sample.mot);
     expect(mot2.tasks.some((t) => t.linkedMctOperationId === 'op_facturer')).toBe(true);
   });
+
+  it('warns when a table-per-subclass parent entity is referenced by an association', () => {
+    const sample = createSampleProject();
+    sample.mcd.inheritances[0].mappingStrategy = 'table-per-subclass';
+    const diags = validateProject(sample);
+    expect(diags.some((d) => d.code === 'MCD_SUBCLASS_PARENT_REFERENCED')).toBe(true);
+  });
 });

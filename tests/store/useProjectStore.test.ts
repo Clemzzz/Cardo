@@ -54,6 +54,13 @@ describe('useProjectStore & reportExporter', () => {
     expect(p.mot.tasks.length).toBe(prevTasks);
   });
 
+  it('does not wipe existing project data when SQL import parses 0 tables', () => {
+    const beforeEntities = useProjectStore.getState().project.mcd.entities.length;
+    const res = useProjectStore.getState().importSql('-- empty or invalid sql', 'replace-data');
+    expect(res.tableCount).toBe(0);
+    expect(useProjectStore.getState().project.mcd.entities.length).toBe(beforeEntities);
+  });
+
   it('exports Markdown and HTML documentation containing all Merise sections', () => {
     const project = useProjectStore.getState().project;
     const md = exportProjectMarkdown(project);

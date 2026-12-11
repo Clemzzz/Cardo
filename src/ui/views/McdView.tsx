@@ -137,6 +137,22 @@ export function McdView() {
           style: { stroke: '#f59e0b', strokeWidth: 1.5, strokeDasharray: '4 3' },
         });
       }
+      for (const sid of cst.sourceIds) {
+        list.push({
+          id: `edge_cst_src_${cst.id}_${sid}`,
+          source: sid,
+          target: cst.id,
+          style: { stroke: '#f59e0b', strokeWidth: 1.5, strokeDasharray: '4 3' },
+        });
+      }
+      for (const tid of cst.targetIds) {
+        list.push({
+          id: `edge_cst_tgt_${cst.id}_${tid}`,
+          source: cst.id,
+          target: tid,
+          style: { stroke: '#f59e0b', strokeWidth: 1.5, strokeDasharray: '4 3' },
+        });
+      }
     }
 
     return list;

@@ -128,24 +128,29 @@ function formatIdentifier(name: string, convention: NamingConvention, dialect: S
   return `"${formatted}"`;
 }
 
-function buildFkClause(
-  col: MldColumn,
+function buildCompositeFkClause(
+  cols: MldColumn[],
   refTable: MldTable,
-  refCol: MldColumn,
+  refCols: MldColumn[],
   mpd: MpdModel
 ): string {
   const { dialect, options } = mpd;
-  const colId = formatIdentifier(col.name, options.namingConvention, dialect, options.quoteIdentifiers);
+  const colList = cols
+    .map((c) => formatIdentifier(c.name, options.namingConvention, dialect, options.quoteIdentifiers))
+    .join(', ');
   const refTblId = formatIdentifier(refTable.name, options.namingConvention, dialect, options.quoteIdentifiers);
-  const refColId = formatIdentifier(refCol.name, options.namingConvention, dialect, options.quoteIdentifiers);
-  let clause = `FOREIGN KEY (${colId}) REFERENCES ${refTblId} (${refColId})`;
-  if (col.references?.onDelete && dialect !== 'oracle') {
-    clause += ` ON DELETE ${col.references.onDelete}`;
-  } else if (col.references?.onDelete === 'CASCADE' || col.references?.onDelete === 'SET NULL') {
-    clause += ` ON DELETE ${col.references.onDelete}`;
+  const refColList = refCols
+    .map((c) => formatIdentifier(c.name, options.namingConvention, dialect, options.quoteIdentifiers))
+    .join(', ');
+  let clause = `FOREIGN KEY (${colList}) REFERENCES ${refTblId} (${refColList})`;
+  const firstRef = cols[0].references;
+  if (firstRef?.onDelete && dialect !== 'oracle') {
+    clause += ` ON DELETE ${firstRef.onDelete}`;
+  } else if (firstRef?.onDelete === 'CASCADE' || firstRef?.onDelete === 'SET NULL') {
+    clause += ` ON DELETE ${firstRef.onDelete}`;
   }
-  if (col.references?.onUpdate && dialect !== 'oracle') {
-    clause += ` ON UPDATE ${col.references.onUpdate}`;
+  if (firstRef?.onUpdate && dialect !== 'oracle') {
+    clause += ` ON UPDATE ${firstRef.onUpdate}`;
   }
   return clause;
 }
@@ -259,17 +264,36 @@ export function generateSqlDdl(
       }
     }
 
+    // Group FK columns belonging to the same relationship (supports composite PK references)
+    const fkGroups: { key: string; refTable: MldTable; cols: MldColumn[]; refCols: MldColumn[] }[] = [];
+    const fkGroupMap = new Map<string, (typeof fkGroups)[number]>();
+
     for (const col of table.columns) {
       if (!col.isForeignKey || !col.references) continue;
       const refTable = tableMap.get(col.references.tableId);
       const refCol = refTable?.columns.find((c) => c.id === col.references!.columnId);
       if (!refTable || !refCol) continue;
 
-      const fkName = fmt(`fk_${table.name}_${col.name}`);
-      const fkClause = buildFkClause(col, refTable, refCol, mpd);
+      const linkPrefixMatch = col.id.match(/^(col_[^_]+_fk_[^_]+)_/);
+      const groupKey = linkPrefixMatch ? `${linkPrefixMatch[1]}::${refTable.id}` : `${refTable.id}::${col.references.onDelete ?? ''}`;
+      const existing = fkGroupMap.get(groupKey);
+      if (existing && !existing.refCols.some((rc) => rc.id === refCol.id)) {
+        existing.cols.push(col);
+        existing.refCols.push(refCol);
+      } else {
+        const uniqueKey = existing ? `${groupKey}::${col.id}` : groupKey;
+        const grp = { key: uniqueKey, refTable, cols: [col], refCols: [refCol] };
+        fkGroups.push(grp);
+        fkGroupMap.set(uniqueKey, grp);
+      }
+    }
+
+    for (const grp of fkGroups) {
+      const fkName = fmt(`fk_${table.name}_${grp.cols[0].name}`);
+      const fkClause = buildCompositeFkClause(grp.cols, grp.refTable, grp.refCols, mpd);
 
       // Defer self-referencing or forward/cyclic FKs to ALTER TABLE (except SQLite which lacks ALTER ADD FK)
-      const isCycleOrSelf = refTable.id === table.id || !createdSoFar.has(refTable.id);
+      const isCycleOrSelf = grp.refTable.id === table.id || !createdSoFar.has(grp.refTable.id);
       if (isCycleOrSelf && dialect !== 'sqlite') {
         deferredAlters.push(`ALTER TABLE ${tName} ADD CONSTRAINT ${fkName} ${fkClause};`);
       } else {

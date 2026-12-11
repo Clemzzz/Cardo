@@ -64,6 +64,19 @@ export function validateProject(project: MeriseProject): ValidationDiagnostic[] 
         inh.id
       );
     }
+    if (
+      inh.mappingStrategy === 'table-per-subclass' &&
+      project.mcd.links.some((l) => l.entityId === inh.parentEntityId)
+    ) {
+      const parentEnt = project.mcd.entities.find((e) => e.id === inh.parentEntityId);
+      add(
+        'warning',
+        'mcd',
+        'MCD_SUBCLASS_PARENT_REFERENCED',
+        `L'entité mère « ${parentEnt?.name ?? inh.parentEntityId} » est reliée à une association mais utilise « Table par sous-classe » (aucune table mère SQL générée). Préférez « Table par classe » ou « Table unique ».`,
+        inh.id
+      );
+    }
     for (const cid of inh.childEntityIds) {
       inheritedChildIds.add(cid);
       const parents = childParents.get(cid) ?? [];
