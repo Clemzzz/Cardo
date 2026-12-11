@@ -75,23 +75,6 @@ npm run build
 
 ---
 
-## Déploiement en 1 clic sur Render
-
-Le dépôt inclut un fichier [`render.yaml`](render.yaml) qui déploie l'interface et le serveur WebSocket sur un **seul service Node.js** (compatible plan gratuit, HTTPS + `wss://` natifs, fonctionne sur eduroam) :
-
-1. Pousse ce dépôt sur GitHub.
-2. Sur [Render](https://dashboard.render.com), clique sur **New + → Blueprint** et sélectionne le dépôt.
-3. Render exécute automatiquement `npm ci --include=dev && npm run build` puis `npm start`.
-
-### Variables d'environnement optionnelles
-| Variable | Défaut | Description |
-|---|---|---|
-| `PORT` | `1234` | Port HTTP/WebSocket du serveur (`server/collab-server.mjs`). |
-| `COLLAB_DATA_DIR` | `.collab-data` | Dossier de persistance des snapshots Yjs des salles. |
-| `VITE_COLLAB_WS_URL` | Même origine (`/ws`) | À définir uniquement si le front est hébergé séparément du serveur WebSocket. |
-
----
-
 ## Architecture du projet
 
 ```text
@@ -103,6 +86,5 @@ Le dépôt inclut un fichier [`render.yaml`](render.yaml) qui déploie l'interfa
 │   ├── collab/             # Synchronisation CRDT Yjs granulaire
 │   ├── store/              # Stores Zustand (projet + collaboration)
 │   └── ui/                 # Interface React (vues MCD/MLD/MPD/MCC/MCT/MOT, inspecteur, curseurs live)
-├── tests/                  # Suites de tests Vitest
-└── render.yaml             # Blueprint de déploiement Render
+└── tests/                  # Suites de tests Vitest
 ```
