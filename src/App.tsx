@@ -6,6 +6,8 @@ import { Inspector } from './ui/layout/Inspector';
 import { DiagnosticsPanel } from './ui/layout/DiagnosticsPanel';
 import { SqlImportModal } from './ui/components/SqlImportModal';
 import { DictionaryView } from './ui/views/DictionaryView';
+import { McdView } from './ui/views/McdView';
+import { MldView } from './ui/views/MldView';
 
 export default function App() {
   const { activeView, theme, undo, redo } = useProjectStore();
@@ -43,7 +45,9 @@ export default function App() {
         <Sidebar />
         <main className="flex-1 min-w-0 min-h-0 overflow-hidden relative">
           {activeView === 'dictionary' && <DictionaryView />}
-          {activeView !== 'dictionary' && (
+          {activeView === 'mcd' && <McdView />}
+          {activeView === 'mld' && <MldView />}
+          {!['dictionary', 'mcd', 'mld'].includes(activeView) && (
             <div className="flex h-full items-center justify-center text-sm opacity-60">
               Vue {activeView.toUpperCase()} en cours de construction...
             </div>

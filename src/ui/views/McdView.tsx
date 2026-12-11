@@ -1,0 +1,238 @@
+import { useMemo, useCallback } from 'react';
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  MiniMap,
+  Panel,
+  type Node,
+  type Edge,
+  type Connection,
+  type NodeChange,
+  BackgroundVariant,
+} from '@xyflow/react';
+import { LayoutDashboard, RefreshCw } from 'lucide-react';
+import { useProjectStore } from '../../store/useProjectStore';
+import { mcdNodeTypes } from '../canvas/mcdNodes';
+import { computeAutoLayout } from '../utils/layout';
+
+export function McdView() {
+  const {
+    project,
+    theme,
+    selectedItem,
+    setSelectedItem,
+    addMcdLink,
+    applyMcdPositions,
+    syncMldFromMcd,
+    setActiveView,
+  } = useProjectStore();
+  const isDark = theme === 'dark';
+
+  const dictMap = useMemo(() => new Map(project.dictionary.map((d) => [d.id, d])), [project.dictionary]);
+
+  const nodes: Node[] = useMemo(() => {
+    const list: Node[] = [];
+    for (const e of project.mcd.entities) {
+      list.push({
+        id: e.id,
+        type: 'mcdEntity',
+        position: e.position,
+        selected: selectedItem?.id === e.id,
+        data: { entity: e, dictMap, isDark },
+      });
+    }
+    for (const a of project.mcd.associations) {
+      list.push({
+        id: a.id,
+        type: 'mcdAssociation',
+        position: a.position,
+        selected: selectedItem?.id === a.id,
+        data: { association: a, dictMap, isDark },
+      });
+    }
+    for (const inh of project.mcd.inheritances) {
+      list.push({
+        id: inh.id,
+        type: 'mcdInheritance',
+        position: inh.position,
+        selected: selectedItem?.id === inh.id,
+        data: { inheritance: inh },
+      });
+    }
+    for (const cst of project.mcd.constraints) {
+      list.push({
+        id: cst.id,
+        type: 'mcdConstraint',
+        position: cst.position,
+        selected: selectedItem?.id === cst.id,
+        data: { constraint: cst },
+      });
+    }
+    for (const note of project.mcd.notes) {
+      list.push({
+        id: note.id,
+        type: 'mcdNote',
+        position: note.position,
+        selected: selectedItem?.id === note.id,
+        data: { note },
+      });
+    }
+    return list;
+  }, [project.mcd, dictMap, isDark, selectedItem]);
+
+  const edges: Edge[] = useMemo(() => {
+    const list: Edge[] = [];
+    for (const l of project.mcd.links) {
+      const card = l.isRelativeIdentifier
+        ? `(${l.cardinalityMin},${l.cardinalityMax})`
+        : `${l.cardinalityMin},${l.cardinalityMax}`;
+      const label = l.role ? `${card} [${l.role}]` : card;
+      list.push({
+        id: l.id,
+        source: l.entityId,
+        target: l.associationId,
+        label,
+        selected: selectedItem?.id === l.id,
+        style: {
+          stroke: selectedItem?.id === l.id ? '#38bdf8' : isDark ? '#94a3b8' : '#475569',
+          strokeWidth: selectedItem?.id === l.id ? 2.5 : 1.75,
+        },
+        labelStyle: {
+          fill: isDark ? '#e2e8f0' : '#0f172a',
+          fontWeight: 700,
+          fontSize: 11,
+          textDecoration: l.isRelativeIdentifier ? 'underline' : undefined,
+        },
+        labelBgStyle: {
+          fill: isDark ? '#0f172a' : '#f8fafc',
+          fillOpacity: 0.9,
+        },
+      });
+    }
+
+    for (const inh of project.mcd.inheritances) {
+      list.push({
+        id: `edge_inh_parent_${inh.id}`,
+        source: inh.parentEntityId,
+        target: inh.id,
+        style: { stroke: '#6366f1', strokeWidth: 2 },
+      });
+      for (const cid of inh.childEntityIds) {
+        list.push({
+          id: `edge_inh_child_${inh.id}_${cid}`,
+          source: inh.id,
+          target: cid,
+          style: { stroke: '#6366f1', strokeWidth: 2, strokeDasharray: '4 3' },
+        });
+      }
+    }
+
+    for (const cst of project.mcd.constraints) {
+      if (cst.associationId) {
+        list.push({
+          id: `edge_cst_assoc_${cst.id}`,
+          source: cst.id,
+          target: cst.associationId,
+          style: { stroke: '#f59e0b', strokeWidth: 1.5, strokeDasharray: '4 3' },
+        });
+      }
+    }
+
+    return list;
+  }, [project.mcd, isDark, selectedItem]);
+
+  const onNodesChange = useCallback(
+    (changes: NodeChange[]) => {
+      const updates: Record<string, { x: number; y: number }> = {};
+      for (const c of changes) {
+        if (c.type === 'position' && c.position) {
+          updates[c.id] = c.position;
+        }
+      }
+      if (Object.keys(updates).length > 0) {
+        applyMcdPositions(updates);
+      }
+    },
+    [applyMcdPositions]
+  );
+
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      if (!connection.source || !connection.target) return;
+      const isSrcEnt = project.mcd.entities.some((e) => e.id === connection.source);
+      const isTgtAssoc = project.mcd.associations.some((a) => a.id === connection.target);
+      const isSrcAssoc = project.mcd.associations.some((a) => a.id === connection.source);
+      const isTgtEnt = project.mcd.entities.some((e) => e.id === connection.target);
+
+      if (isSrcEnt && isTgtAssoc) {
+        addMcdLink(connection.source, connection.target);
+      } else if (isSrcAssoc && isTgtEnt) {
+        addMcdLink(connection.target, connection.source);
+      }
+    },
+    [project.mcd, addMcdLink]
+  );
+
+  const handleAutoLayout = () => {
+    const pos = computeAutoLayout(
+      nodes.map((n) => ({ id: n.id, width: n.type === 'mcdEntity' ? 210 : 150, height: 120 })),
+      edges.map((e) => ({ source: e.source, target: e.target })),
+      'LR'
+    );
+    applyMcdPositions(pos);
+  };
+
+  return (
+    <div className="h-full w-full">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={mcdNodeTypes}
+        onNodesChange={onNodesChange}
+        onConnect={onConnect}
+        onNodeClick={(_, node) => {
+          const map: Record<string, any> = {
+            mcdEntity: 'mcd-entity',
+            mcdAssociation: 'mcd-association',
+            mcdInheritance: 'mcd-inheritance',
+            mcdConstraint: 'mcd-constraint',
+            mcdNote: 'mcd-note',
+          };
+          if (node.type && map[node.type]) {
+            setSelectedItem({ kind: map[node.type], id: node.id });
+          }
+        }}
+        onEdgeClick={(_, edge) => {
+          if (project.mcd.links.some((l) => l.id === edge.id)) {
+            setSelectedItem({ kind: 'mcd-link', id: edge.id });
+          }
+        }}
+        onPaneClick={() => setSelectedItem(null)}
+        fitView
+        colorMode={theme}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
+        <Controls />
+        <MiniMap pannable zoomable />
+        <Panel position="top-right" className="flex items-center gap-2">
+          <button
+            onClick={handleAutoLayout}
+            className="flex items-center gap-1.5 rounded-md bg-slate-800/90 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700 cursor-pointer shadow"
+          >
+            <LayoutDashboard className="h-3.5 w-3.5 text-sky-400" /> Auto-layout
+          </button>
+          <button
+            onClick={() => {
+              syncMldFromMcd();
+              setActiveView('mld');
+            }}
+            className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 cursor-pointer shadow"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Générer le MLD
+          </button>
+        </Panel>
+      </ReactFlow>
+    </div>
+  );
+}
