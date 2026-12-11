@@ -10,7 +10,7 @@ export function createSampleProject(): MeriseProject {
       name: 'Gestion de Commandes',
       description:
         'Modèle Merise complet (Données + Flux + Traitements) pour la gestion commerciale de commandes clients.',
-      author: 'Merise Studio',
+      author: 'Cardo',
       createdAt: now,
       updatedAt: now,
     },

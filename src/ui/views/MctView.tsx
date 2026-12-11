@@ -17,6 +17,7 @@ import { LayoutDashboard } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mctNodeTypes } from '../canvas/mctNodes';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
+import { CollabCursors } from '../components/CollabCursors';
 
 export function MctView() {
   const {
@@ -182,19 +183,20 @@ export function MctView() {
         fitView
         colorMode={theme}
       >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color={isDark ? '#3A3A3C' : '#D2D2D7'} />
+        <Background variant={BackgroundVariant.Dots} gap={16} size={1} color={isDark ? '#27272A' : '#CBD5E1'} />
         <Controls />
         <MiniMap pannable zoomable />
+        <CollabCursors view="mct" />
         <Panel position="top-right">
           <button
             onClick={handleAutoLayout}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition cursor-pointer shadow-xs ${
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer shadow-xs ${
               isDark
-                ? 'bg-[#2C2C2E]/90 border-white/12 text-[#F5F5F7] hover:bg-[#3A3A3C]'
-                : 'bg-white/90 border-black/[0.09] text-[#1D1D1F] hover:bg-white'
+                ? 'bg-[#18181B] border-[#3F3F46] text-[#F1F5F9] hover:bg-[#27272A]'
+                : 'bg-white border-[#CBD5E1] text-[#334155] hover:bg-[#F8FAFC]'
             }`}
           >
-            <LayoutDashboard className="h-3.5 w-3.5 text-[#0071E3]" /> Auto-layout
+            <LayoutDashboard className="h-3.5 w-3.5 text-[#2563EB]" /> Auto-layout
           </button>
         </Panel>
       </ReactFlow>

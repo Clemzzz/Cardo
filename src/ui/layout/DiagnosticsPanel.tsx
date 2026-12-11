@@ -44,18 +44,20 @@ export function DiagnosticsPanel() {
 
   return (
     <div
-      className={`shrink-0 border-t backdrop-blur-xl ${
+      className={`shrink-0 border-t ${
         isDark
-          ? 'bg-[#2C2C2E]/90 border-white/10 text-[#F5F5F7]'
-          : 'bg-white/90 border-black/[0.08] text-[#1D1D1F]'
+          ? 'bg-[#18181B] border-[#27272A] text-[#E2E8F0]'
+          : 'bg-white border-[#E2E8F0] text-[#334155]'
       }`}
     >
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between px-4 py-1.5 text-xs hover:bg-black/[0.03] cursor-pointer"
+        className={`flex w-full items-center justify-between px-4 py-1.5 text-xs cursor-pointer transition ${
+          isDark ? 'hover:bg-white/5' : 'hover:bg-[#F8FAFC]'
+        }`}
       >
         <div className="flex items-center gap-3">
-          <span className="font-semibold">Cohérence Merise</span>
+          <span className={`font-semibold ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>Cohérence Merise</span>
           {errorCount === 0 && warnCount === 0 ? (
             <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-3.5 w-3.5" /> Aucun problème détecté
@@ -71,13 +73,13 @@ export function DiagnosticsPanel() {
             </>
           )}
         </div>
-        {expanded ? <ChevronDown className="h-3.5 w-3.5 opacity-60" /> : <ChevronUp className="h-3.5 w-3.5 opacity-60" />}
+        {expanded ? <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" /> : <ChevronUp className="h-3.5 w-3.5 text-[#64748B]" />}
       </button>
 
       {expanded && (
         <div
           className={`max-h-40 overflow-y-auto border-t divide-y text-xs ${
-            isDark ? 'border-white/10 divide-white/5' : 'border-black/[0.06] divide-black/[0.05]'
+            isDark ? 'border-[#27272A] divide-[#27272A]' : 'border-[#E2E8F0] divide-[#F1F5F9]'
           }`}
         >
           {diagnostics.length === 0 ? (

@@ -10,7 +10,7 @@ class StudioErrorBoundary extends Component<{ children: ReactNode }, { error: Er
     if (this.state.error) {
       return (
         <div className="flex h-screen w-screen flex-col items-center justify-center bg-slate-950 text-slate-100 p-6 gap-4 text-center">
-          <h1 className="text-lg font-bold text-rose-400">Erreur inattendue dans Merise Studio</h1>
+          <h1 className="text-lg font-bold text-rose-400">Erreur inattendue dans Cardo</h1>
           <p className="text-xs opacity-75 max-w-md">{this.state.error.message}</p>
           <button
             onClick={() => {
@@ -32,6 +32,8 @@ import { Sidebar } from './ui/layout/Sidebar';
 import { Inspector } from './ui/layout/Inspector';
 import { DiagnosticsPanel } from './ui/layout/DiagnosticsPanel';
 import { SqlImportModal } from './ui/components/SqlImportModal';
+import { CollabModal } from './ui/components/CollabModal';
+import { useCollabStore } from './store/useCollabStore';
 import { DictionaryView } from './ui/views/DictionaryView';
 import { McdView } from './ui/views/McdView';
 import { MldView } from './ui/views/MldView';
@@ -43,6 +45,16 @@ import { MotView } from './ui/views/MotView';
 export default function App() {
   const { activeView, theme, undo, redo } = useProjectStore();
   const [sqlImportOpen, setSqlImportOpen] = useState(false);
+  const [collabOpen, setCollabOpen] = useState(false);
+
+  // Auto-join room if URL contains ?room=...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const room = params.get('room');
+    if (room && !useCollabStore.getState().roomId) {
+      useCollabStore.getState().joinRoom(room);
+    }
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -68,10 +80,10 @@ export default function App() {
     <StudioErrorBoundary>
       <div
         className={`flex h-screen w-screen flex-col overflow-hidden ${
-          isDark ? 'bg-[#1C1C1E] text-[#F5F5F7]' : 'bg-[#F5F5F7] text-[#1D1D1F]'
+          isDark ? 'bg-[#0F1117] text-[#F1F5F9]' : 'bg-[#F8FAFC] text-[#0F172A]'
         }`}
       >
-        <TopBar onOpenSqlImport={() => setSqlImportOpen(true)} />
+        <TopBar onOpenSqlImport={() => setSqlImportOpen(true)} onOpenCollab={() => setCollabOpen(true)} />
 
         <div className="flex flex-1 min-h-0 overflow-hidden">
           <Sidebar />
@@ -89,6 +101,7 @@ export default function App() {
 
         <DiagnosticsPanel />
         <SqlImportModal open={sqlImportOpen} onClose={() => setSqlImportOpen(false)} />
+        <CollabModal open={collabOpen} onClose={() => setCollabOpen(false)} />
       </div>
     </StudioErrorBoundary>
   );

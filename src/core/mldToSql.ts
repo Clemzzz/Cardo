@@ -208,7 +208,7 @@ export function generateSqlDdl(
 
   const lines: string[] = [];
   if (options.includeComments) {
-    lines.push(`-- Script SQL généré par Merise Studio`);
+    lines.push(`-- Script SQL généré par Cardo`);
     lines.push(`-- Dialecte cible : ${dialect.toUpperCase()}`);
     lines.push('');
   }

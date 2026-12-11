@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Download, FileCode, FileJson, FileText, Image, ChevronDown, Package } from 'lucide-react';
+import { FileCode, FileJson, FileText, Image, ChevronDown, Package } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { serializeProject } from '../../core/persistence';
 import { generateSqlDdl } from '../../core/mldToSql';
@@ -31,7 +31,7 @@ export function ExportMenu() {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'projet-merise';
 
-  const bg = theme === 'dark' ? '#1C1C1E' : '#F5F5F7';
+  const bg = theme === 'dark' ? '#0F1117' : '#F8FAFC';
   const canExportCanvas = ['mcd', 'mld', 'mcc', 'mct'].includes(activeView);
 
   const handleCanvasExport = async (format: 'png' | 'svg') => {
@@ -44,19 +44,18 @@ export function ExportMenu() {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 rounded-lg bg-[#0071E3] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0077ED] transition shadow-xs cursor-pointer"
+        className="flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-[#1D4ED8] transition shadow-xs cursor-pointer"
       >
-        <Download className="h-3.5 w-3.5" />
-        Exporter
-        <ChevronDown className="h-3 w-3 opacity-80" />
+        <span>Exporter</span>
+        <ChevronDown className="h-3.5 w-3.5 opacity-85" />
       </button>
 
       {open && (
         <div
-          className={`absolute right-0 mt-1.5 w-56 rounded-xl border shadow-lg backdrop-blur-xl z-50 py-1.5 text-xs ${
+          className={`absolute right-0 mt-1.5 w-60 rounded-xl border shadow-lg z-50 py-1.5 text-[13px] ${
             theme === 'dark'
-              ? 'bg-[#2C2C2E]/95 border-white/10 text-[#F5F5F7]'
-              : 'bg-white/95 border-black/[0.08] text-[#1D1D1F]'
+              ? 'bg-[#18181B] border-[#27272A] text-[#F1F5F9]'
+              : 'bg-white border-[#E2E8F0] text-[#0F172A]'
           }`}
         >
           <button

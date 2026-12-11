@@ -62,7 +62,7 @@ export function SqlImportModal({ open, onClose }: SqlImportModalProps) {
         <div className="p-4 space-y-3">
           <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
             Colle un script SQL DDL (<code>CREATE TABLE</code>, <code>PRIMARY KEY</code>, <code>FOREIGN KEY</code>,{' '}
-            <code>ALTER TABLE</code>). Merise Studio reconstruira le Dictionnaire, le MLD et le MCD.
+            <code>ALTER TABLE</code>). Cardo reconstruira le Dictionnaire, le MLD et le MCD.
           </p>
 
           <textarea

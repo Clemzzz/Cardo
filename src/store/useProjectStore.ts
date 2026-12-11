@@ -117,6 +117,7 @@ interface ProjectStoreState {
   // Project lifecycle
   updateMetadata: (patch: Partial<MeriseProject['metadata']>) => void;
   loadProject: (project: MeriseProject) => void;
+  applyRemoteProject: (project: MeriseProject) => void;
   resetToSample: () => void;
   resetToEmpty: () => void;
 
@@ -286,6 +287,12 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const copy = cloneProject(project);
       saveToStorage(copy);
       set({ project: copy, past: [], future: [], canUndo: false, canRedo: false, selectedItem: null });
+    },
+
+    applyRemoteProject: (project) => {
+      const copy = cloneProject(project);
+      saveToStorage(copy);
+      set({ project: copy });
     },
 
     resetToSample: () => {

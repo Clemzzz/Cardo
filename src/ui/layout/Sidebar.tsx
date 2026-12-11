@@ -1,4 +1,19 @@
-import { Plus, Boxes, Circle, Triangle, ShieldAlert, StickyNote, Table2, User, Zap, GitMerge, Cpu } from 'lucide-react';
+import {
+  MousePointer2,
+  Plus,
+  PanelTop,
+  Link2,
+  Triangle,
+  ShieldAlert,
+  MessageSquare,
+  Table2,
+  User,
+  Zap,
+  GitMerge,
+  Cpu,
+  Clock,
+  Briefcase,
+} from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 
 export function Sidebar() {
@@ -24,50 +39,76 @@ export function Sidebar() {
   } = useProjectStore();
 
   const isDark = theme === 'dark';
-  const btnCls = `flex items-center gap-2 w-full rounded-lg px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
-    isDark
-      ? 'bg-white/[0.06] hover:bg-white/[0.11] text-[#F5F5F7]'
-      : 'bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] border border-black/[0.07] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
-  }`;
 
-  const itemCls = (active: boolean) =>
-    `flex items-center justify-between w-full rounded-lg px-2.5 py-1.5 text-xs truncate cursor-pointer text-left transition ${
+  const toolRowCls = (active = false) =>
+    `flex items-center gap-2.5 w-full rounded-lg px-2.5 py-2 text-[13px] transition cursor-pointer text-left ${
       active
         ? isDark
-          ? 'bg-[#0071E3]/25 text-[#5AC8FA] font-medium'
-          : 'bg-[#0071E3]/10 text-[#0071E3] font-medium'
+          ? 'bg-[#2563EB]/20 text-[#60A5FA] font-medium'
+          : 'bg-[#EFF6FF] text-[#2563EB] font-medium'
         : isDark
-          ? 'text-[#D1D1D6] hover:bg-white/[0.06]'
-          : 'text-[#3A3A3C] hover:bg-black/[0.04]'
+          ? 'text-[#CBD5E1] hover:bg-white/5 hover:text-white'
+          : 'text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
     }`;
+
+  const itemRowCls = (active: boolean) =>
+    `flex items-center justify-between gap-2 w-full rounded-lg px-2.5 py-1.5 text-[13px] truncate cursor-pointer text-left transition ${
+      active
+        ? isDark
+          ? 'bg-[#2563EB]/20 text-[#60A5FA] font-medium'
+          : 'bg-[#EFF6FF] text-[#2563EB] font-medium'
+        : isDark
+          ? 'text-[#CBD5E1] hover:bg-white/5 hover:text-white'
+          : 'text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+    }`;
+
+  const iconTone = (active = false) =>
+    active ? (isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]') : isDark ? 'text-[#94A3B8]' : 'text-[#64748B]';
+
+  const sectionTitleCls = `text-[13px] font-semibold tracking-tight px-2 mb-2 ${
+    isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
+  }`;
 
   return (
     <aside
       className={`w-56 shrink-0 border-r flex flex-col overflow-hidden ${
         isDark
-          ? 'bg-[#242426] border-white/10 text-[#F5F5F7]'
-          : 'bg-[#FBFBFD] border-black/[0.08] text-[#1D1D1F]'
+          ? 'bg-[#18181B] border-[#27272A] text-[#F1F5F9]'
+          : 'bg-white border-[#E2E8F0] text-[#0F172A]'
       }`}
     >
-      {/* Palette */}
-      <div className={`p-3 border-b space-y-1.5 ${isDark ? 'border-white/10' : 'border-black/[0.07]'}`}>
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-[#86868B] px-1">
-          Palette — {activeView.toUpperCase()}
-        </div>
+      {/* Outils */}
+      <div className={`px-3 pt-4 pb-3 border-b ${isDark ? 'border-[#27272A]' : 'border-[#F1F5F9]'}`}>
+        <div className={sectionTitleCls}>Outils</div>
 
         {activeView === 'dictionary' && (
-          <button onClick={() => addDictionaryEntry()} className={btnCls}>
-            <Plus className="h-3.5 w-3.5 text-blue-400" /> Nouvel attribut
-          </button>
+          <div className="space-y-0.5">
+            <button onClick={() => addDictionaryEntry()} className={toolRowCls()}>
+              <Plus className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Nouvel attribut</span>
+            </button>
+          </div>
         )}
 
         {activeView === 'mcd' && (
-          <div className="space-y-1">
-            <button onClick={() => addMcdEntity(`Entite_${project.mcd.entities.length + 1}`)} className={btnCls}>
-              <Boxes className="h-3.5 w-3.5 text-blue-400" /> + Entité
+          <div className="space-y-0.5">
+            <button onClick={() => setSelectedItem(null)} className={toolRowCls(!selectedItem)}>
+              <MousePointer2 className={`h-4 w-4 shrink-0 ${iconTone(!selectedItem)}`} />
+              <span>Sélection</span>
             </button>
-            <button onClick={() => addMcdAssociation(`Assoc_${project.mcd.associations.length + 1}`)} className={btnCls}>
-              <Circle className="h-3.5 w-3.5 text-emerald-400" /> + Association
+            <button
+              onClick={() => addMcdEntity(`Entite_${project.mcd.entities.length + 1}`)}
+              className={toolRowCls()}
+            >
+              <PanelTop className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Entité</span>
+            </button>
+            <button
+              onClick={() => addMcdAssociation(`Assoc_${project.mcd.associations.length + 1}`)}
+              className={toolRowCls()}
+            >
+              <Link2 className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Association</span>
             </button>
             <button
               onClick={() => {
@@ -76,46 +117,72 @@ export function Sidebar() {
                 }
               }}
               disabled={project.mcd.entities.length < 2}
-              className={`${btnCls} disabled:opacity-40`}
+              className={`${toolRowCls()} disabled:opacity-40 disabled:cursor-not-allowed`}
             >
-              <Triangle className="h-3.5 w-3.5 text-indigo-400" /> + Héritage (Merise 2)
+              <Triangle className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Héritage</span>
             </button>
-            <button onClick={() => addMcdConstraint('CIF')} className={btnCls}>
-              <ShieldAlert className="h-3.5 w-3.5 text-amber-400" /> + Contrainte (CIF/X/T)
+            <button onClick={() => addMcdConstraint('CIF')} className={toolRowCls()}>
+              <ShieldAlert className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Contrainte</span>
             </button>
-            <button onClick={() => addMcdNote()} className={btnCls}>
-              <StickyNote className="h-3.5 w-3.5 text-yellow-400" /> + Note
+            <button onClick={() => addMcdNote()} className={toolRowCls()}>
+              <MessageSquare className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Commentaire</span>
             </button>
           </div>
         )}
 
         {activeView === 'mld' && (
-          <button onClick={() => addManualMldTable(`table_${project.mld.tables.length + 1}`)} className={btnCls}>
-            <Table2 className="h-3.5 w-3.5 text-blue-400" /> + Table manuelle
-          </button>
+          <div className="space-y-0.5">
+            <button onClick={() => setSelectedItem(null)} className={toolRowCls(!selectedItem)}>
+              <MousePointer2 className={`h-4 w-4 shrink-0 ${iconTone(!selectedItem)}`} />
+              <span>Sélection</span>
+            </button>
+            <button
+              onClick={() => addManualMldTable(`table_${project.mld.tables.length + 1}`)}
+              className={toolRowCls()}
+            >
+              <Table2 className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Table manuelle</span>
+            </button>
+          </div>
         )}
 
         {activeView === 'mcc' && (
-          <div className="space-y-1">
-            <button onClick={() => addMccActor('Acteur interne', 'internal')} className={btnCls}>
-              <User className="h-3.5 w-3.5 text-blue-400" /> + Acteur interne
+          <div className="space-y-0.5">
+            <button onClick={() => setSelectedItem(null)} className={toolRowCls(!selectedItem)}>
+              <MousePointer2 className={`h-4 w-4 shrink-0 ${iconTone(!selectedItem)}`} />
+              <span>Sélection</span>
             </button>
-            <button onClick={() => addMccActor('Acteur externe', 'external')} className={btnCls}>
-              <User className="h-3.5 w-3.5 text-amber-400" /> + Acteur externe
+            <button onClick={() => addMccActor('Acteur interne', 'internal')} className={toolRowCls()}>
+              <User className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Acteur interne</span>
+            </button>
+            <button onClick={() => addMccActor('Acteur externe', 'external')} className={toolRowCls()}>
+              <User className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Acteur externe</span>
             </button>
           </div>
         )}
 
         {activeView === 'mct' && (
-          <div className="space-y-1">
-            <button onClick={() => addMctEvent('Événement déclencheur', 'trigger')} className={btnCls}>
-              <Zap className="h-3.5 w-3.5 text-amber-400" /> + Événement déclencheur
+          <div className="space-y-0.5">
+            <button onClick={() => setSelectedItem(null)} className={toolRowCls(!selectedItem)}>
+              <MousePointer2 className={`h-4 w-4 shrink-0 ${iconTone(!selectedItem)}`} />
+              <span>Sélection</span>
             </button>
-            <button onClick={() => addMctEvent('Événement résultat', 'result')} className={btnCls}>
-              <Zap className="h-3.5 w-3.5 text-emerald-400" /> + Événement résultat
+            <button onClick={() => addMctEvent('Événement déclencheur', 'trigger')} className={toolRowCls()}>
+              <Zap className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Événement déclencheur</span>
             </button>
-            <button onClick={() => addMctOperation()} className={btnCls}>
-              <Cpu className="h-3.5 w-3.5 text-blue-400" /> + Opération
+            <button onClick={() => addMctEvent('Événement résultat', 'result')} className={toolRowCls()}>
+              <Zap className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Événement résultat</span>
+            </button>
+            <button onClick={() => addMctOperation()} className={toolRowCls()}>
+              <Cpu className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Opération</span>
             </button>
             <button
               onClick={() => {
@@ -124,178 +191,219 @@ export function Sidebar() {
                 }
               }}
               disabled={project.mct.operations.length === 0}
-              className={`${btnCls} disabled:opacity-40`}
+              className={`${toolRowCls()} disabled:opacity-40 disabled:cursor-not-allowed`}
             >
-              <GitMerge className="h-3.5 w-3.5 text-violet-400" /> + Synchronisation
+              <GitMerge className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Synchronisation</span>
             </button>
           </div>
         )}
 
         {activeView === 'mot' && (
-          <div className="space-y-1">
-            <button onClick={() => addMotWorkstation()} className={btnCls}>
-              <Plus className="h-3.5 w-3.5 text-blue-400" /> + Poste de travail
+          <div className="space-y-0.5">
+            <button onClick={() => addMotWorkstation()} className={toolRowCls()}>
+              <Briefcase className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Poste de travail</span>
             </button>
-            <button onClick={() => addMotPhase()} className={btnCls}>
-              <Plus className="h-3.5 w-3.5 text-emerald-400" /> + Période / Phase
+            <button onClick={() => addMotPhase()} className={toolRowCls()}>
+              <Clock className={`h-4 w-4 shrink-0 ${iconTone()}`} />
+              <span>Période / Phase</span>
             </button>
           </div>
         )}
 
         {activeView === 'mpd' && (
-          <div className="text-[11px] opacity-70 px-1">
-            Configurez le SGBD et les options DDL directement dans la vue MPD.
+          <div className={`text-xs px-2 leading-relaxed ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+            Configurez le SGBD et les options SQL directement dans la vue principale.
           </div>
         )}
       </div>
 
-      {/* Explorer Tree */}
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
-        <div className="text-[10px] font-semibold uppercase tracking-wider opacity-60 px-1">
-          Explorateur du modèle
-        </div>
+      {/* Objets du modèle */}
+      <div className="flex-1 overflow-y-auto px-3 py-4">
+        <div className={sectionTitleCls}>Objets du modèle</div>
 
         {(activeView === 'mcd' || activeView === 'dictionary') && (
-          <>
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-semibold opacity-70 px-1">
-                Entités ({project.mcd.entities.length})
-              </div>
-              {project.mcd.entities.map((e) => (
+          <div className="space-y-0.5">
+            {project.mcd.entities.map((e) => {
+              const active = selectedItem?.id === e.id;
+              return (
                 <button
                   key={e.id}
                   onClick={() => setSelectedItem({ kind: 'mcd-entity', id: e.id })}
-                  className={itemCls(selectedItem?.id === e.id)}
+                  className={itemRowCls(active)}
                 >
-                  <span>{e.name}</span>
-                  <span className="opacity-50 text-[10px]">{e.attributes.length}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <PanelTop className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">{e.name}</span>
+                  </span>
                 </button>
-              ))}
-            </div>
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-semibold opacity-70 px-1">
-                Associations ({project.mcd.associations.length})
-              </div>
-              {project.mcd.associations.map((a) => (
+              );
+            })}
+
+            {project.mcd.associations.map((a) => {
+              const active = selectedItem?.id === a.id;
+              return (
                 <button
                   key={a.id}
                   onClick={() => setSelectedItem({ kind: 'mcd-association', id: a.id })}
-                  className={itemCls(selectedItem?.id === a.id)}
+                  className={itemRowCls(active)}
                 >
-                  <span>{a.name}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Link2 className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">{a.name}</span>
+                  </span>
                 </button>
-              ))}
-            </div>
-            {project.mcd.inheritances.length > 0 && (
-              <div className="space-y-0.5">
-                <div className="text-[11px] font-semibold opacity-70 px-1">
-                  Héritages ({project.mcd.inheritances.length})
-                </div>
-                {project.mcd.inheritances.map((i) => {
-                  const parent = project.mcd.entities.find((e) => e.id === i.parentEntityId)?.name ?? i.parentEntityId;
-                  return (
-                    <button
-                      key={i.id}
-                      onClick={() => setSelectedItem({ kind: 'mcd-inheritance', id: i.id })}
-                      className={itemCls(selectedItem?.id === i.id)}
-                    >
-                      <span>{parent} ({i.constraint})</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </>
+              );
+            })}
+
+            {project.mcd.inheritances.map((i) => {
+              const parent = project.mcd.entities.find((e) => e.id === i.parentEntityId)?.name ?? i.parentEntityId;
+              const active = selectedItem?.id === i.id;
+              return (
+                <button
+                  key={i.id}
+                  onClick={() => setSelectedItem({ kind: 'mcd-inheritance', id: i.id })}
+                  className={itemRowCls(active)}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Triangle className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">
+                      {parent} ({i.constraint})
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+
+            {project.mcd.constraints.map((c) => {
+              const active = selectedItem?.id === c.id;
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => setSelectedItem({ kind: 'mcd-constraint', id: c.id })}
+                  className={itemRowCls(active)}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <ShieldAlert className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">{c.label || c.type}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         )}
 
         {(activeView === 'mld' || activeView === 'mpd') && (
           <div className="space-y-0.5">
-            <div className="text-[11px] font-semibold opacity-70 px-1">
-              Tables ({project.mld.tables.length})
-            </div>
-            {project.mld.tables.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setSelectedItem({ kind: 'mld-table', id: t.id })}
-                className={itemCls(selectedItem?.id === t.id)}
-              >
-                <span>{t.name}</span>
-                <span className="opacity-50 text-[10px]">{t.columns.length} col</span>
-              </button>
-            ))}
+            {project.mld.tables.map((t) => {
+              const active = selectedItem?.id === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setSelectedItem({ kind: 'mld-table', id: t.id })}
+                  className={itemRowCls(active)}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Table2 className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">{t.name}</span>
+                  </span>
+                  <span className="text-[11px] text-[#94A3B8] shrink-0">{t.columns.length}</span>
+                </button>
+              );
+            })}
           </div>
         )}
 
         {activeView === 'mcc' && (
-          <>
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-semibold opacity-70 px-1">Acteurs ({project.mcc.actors.length})</div>
-              {project.mcc.actors.map((a) => (
+          <div className="space-y-0.5">
+            {project.mcc.actors.map((a) => {
+              const active = selectedItem?.id === a.id;
+              return (
                 <button
                   key={a.id}
                   onClick={() => setSelectedItem({ kind: 'mcc-actor', id: a.id })}
-                  className={itemCls(selectedItem?.id === a.id)}
+                  className={itemRowCls(active)}
                 >
-                  <span>{a.name}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <User className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">{a.name}</span>
+                  </span>
                 </button>
-              ))}
-            </div>
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-semibold opacity-70 px-1">Flux ({project.mcc.flows.length})</div>
-              {project.mcc.flows.map((f) => (
+              );
+            })}
+            {project.mcc.flows.map((f) => {
+              const active = selectedItem?.id === f.id;
+              return (
                 <button
                   key={f.id}
                   onClick={() => setSelectedItem({ kind: 'mcc-flow', id: f.id })}
-                  className={itemCls(selectedItem?.id === f.id)}
+                  className={itemRowCls(active)}
                 >
-                  <span>{f.number} — {f.label}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Link2 className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">
+                      {f.number} — {f.label}
+                    </span>
+                  </span>
                 </button>
-              ))}
-            </div>
-          </>
+              );
+            })}
+          </div>
         )}
 
         {activeView === 'mct' && (
-          <>
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-semibold opacity-70 px-1">Opérations ({project.mct.operations.length})</div>
-              {project.mct.operations.map((o) => (
+          <div className="space-y-0.5">
+            {project.mct.operations.map((o) => {
+              const active = selectedItem?.id === o.id;
+              return (
                 <button
                   key={o.id}
                   onClick={() => setSelectedItem({ kind: 'mct-operation', id: o.id })}
-                  className={itemCls(selectedItem?.id === o.id)}
+                  className={itemRowCls(active)}
                 >
-                  <span>{o.name}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Cpu className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">{o.name}</span>
+                  </span>
                 </button>
-              ))}
-            </div>
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-semibold opacity-70 px-1">Événements ({project.mct.events.length})</div>
-              {project.mct.events.map((e) => (
+              );
+            })}
+            {project.mct.events.map((e) => {
+              const active = selectedItem?.id === e.id;
+              return (
                 <button
                   key={e.id}
                   onClick={() => setSelectedItem({ kind: 'mct-event', id: e.id })}
-                  className={itemCls(selectedItem?.id === e.id)}
+                  className={itemRowCls(active)}
                 >
-                  <span>{e.name}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Zap className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">{e.name}</span>
+                  </span>
                 </button>
-              ))}
-            </div>
-          </>
+              );
+            })}
+          </div>
         )}
 
         {activeView === 'mot' && (
           <div className="space-y-0.5">
-            <div className="text-[11px] font-semibold opacity-70 px-1">Tâches ({project.mot.tasks.length})</div>
-            {project.mot.tasks.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setSelectedItem({ kind: 'mot-task', id: t.id })}
-                className={itemCls(selectedItem?.id === t.id)}
-              >
-                <span>{t.name}</span>
-              </button>
-            ))}
+            {project.mot.tasks.map((t) => {
+              const active = selectedItem?.id === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setSelectedItem({ kind: 'mot-task', id: t.id })}
+                  className={itemRowCls(active)}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Briefcase className={`h-4 w-4 shrink-0 ${iconTone(active)}`} />
+                    <span className="truncate">{t.name}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

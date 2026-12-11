@@ -17,6 +17,7 @@ import { LayoutDashboard } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mccNodeTypes } from '../canvas/mccNodes';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
+import { CollabCursors } from '../components/CollabCursors';
 
 export function MccView() {
   const { project, theme, selectedItem, setSelectedItem, addMccFlow, updateMccFlow, applyMccPositions } = useProjectStore();
@@ -48,13 +49,13 @@ export function MccView() {
         targetHandle: f.targetHandle ?? smart.bHandle,
         label: `${f.number} : ${f.label}`,
         selected: selectedItem?.id === f.id,
-        markerEnd: { type: MarkerType.ArrowClosed, color: selectedItem?.id === f.id ? '#0071E3' : '#34C759' },
+        markerEnd: { type: MarkerType.ArrowClosed, color: selectedItem?.id === f.id ? '#2563EB' : '#64748B' },
         style: {
-          stroke: selectedItem?.id === f.id ? '#0071E3' : '#34C759',
-          strokeWidth: selectedItem?.id === f.id ? 2.5 : 1.75,
+          stroke: selectedItem?.id === f.id ? '#2563EB' : '#94A3B8',
+          strokeWidth: selectedItem?.id === f.id ? 2 : 1.5,
         },
-        labelStyle: { fill: isDark ? '#e2e8f0' : '#1D1D1F', fontSize: 11, fontWeight: 600 },
-        labelBgStyle: { fill: isDark ? '#1C1C1E' : '#F5F5F7', fillOpacity: 0.9 },
+        labelStyle: { fill: isDark ? '#E2E8F0' : '#334155', fontSize: 11, fontWeight: 500 },
+        labelBgStyle: { fill: isDark ? '#0F1117' : '#F8FAFC', fillOpacity: 0.9 },
       };
     });
   }, [project.mcc.actors, project.mcc.flows, selectedItem, isDark]);
@@ -125,19 +126,20 @@ export function MccView() {
         fitView
         colorMode={theme}
       >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color={isDark ? '#3A3A3C' : '#D2D2D7'} />
+        <Background variant={BackgroundVariant.Dots} gap={16} size={1} color={isDark ? '#27272A' : '#CBD5E1'} />
         <Controls />
         <MiniMap pannable zoomable />
+        <CollabCursors view="mcc" />
         <Panel position="top-right">
           <button
             onClick={handleAutoLayout}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition cursor-pointer shadow-xs ${
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer shadow-xs ${
               isDark
-                ? 'bg-[#2C2C2E]/90 border-white/12 text-[#F5F5F7] hover:bg-[#3A3A3C]'
-                : 'bg-white/90 border-black/[0.09] text-[#1D1D1F] hover:bg-white'
+                ? 'bg-[#18181B] border-[#3F3F46] text-[#F1F5F9] hover:bg-[#27272A]'
+                : 'bg-white border-[#CBD5E1] text-[#334155] hover:bg-[#F8FAFC]'
             }`}
           >
-            <LayoutDashboard className="h-3.5 w-3.5 text-[#0071E3]" /> Auto-layout
+            <LayoutDashboard className="h-3.5 w-3.5 text-[#2563EB]" /> Auto-layout
           </button>
         </Panel>
       </ReactFlow>

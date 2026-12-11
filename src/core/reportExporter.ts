@@ -15,7 +15,7 @@ export function exportProjectMarkdown(project: MeriseProject): string {
 
   lines.push(`# ${project.metadata.name}`);
   if (project.metadata.description) lines.push('', project.metadata.description);
-  lines.push('', `> Généré par **Merise Studio** — ${new Date().toLocaleDateString('fr-FR')}`, '');
+  lines.push('', `> Généré par **Cardo** — ${new Date().toLocaleDateString('fr-FR')}`, '');
 
   // 1. Dictionary
   lines.push('## 1. Dictionnaire des données', '');

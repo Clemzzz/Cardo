@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash2, Key, Plus, Copy } from 'lucide-react';
+import { Trash2, KeyRound, Plus, Copy } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { LOGICAL_TYPES, type FkAction, type InheritanceConstraint, type InheritanceMappingStrategy, type LogicalType, type McdConstraintType, type MotExecutionMode } from '../../core/types';
 import { createId } from '../../core/persistence';
@@ -11,22 +11,64 @@ export function Inspector() {
 
   const [newAttrCode, setNewAttrCode] = useState('');
   const [newAttrType, setNewAttrType] = useState<LogicalType>('VARCHAR');
+  const [showQuickAddAttr, setShowQuickAddAttr] = useState(false);
   const [newIndexName, setNewIndexName] = useState('');
 
-  const inputCls = `w-full rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#0071E3]/30 ${
+  const inputCls = `w-full rounded-lg border px-3 py-2 text-[13px] transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] ${
     isDark
-      ? 'bg-[#1C1C1E] border-white/10 text-[#F5F5F7]'
-      : 'bg-white border-black/[0.12] text-[#1D1D1F]'
+      ? 'bg-[#0F1117] border-[#3F3F46] text-[#F1F5F9]'
+      : 'bg-white border-[#CBD5E1] text-[#0F172A]'
   }`;
 
-  const labelCls = 'block text-[10px] font-semibold uppercase tracking-wider text-[#86868B] mb-1';
+  const labelCls = `block text-[13px] font-semibold mb-1.5 ${isDark ? 'text-[#E2E8F0]' : 'text-[#0F172A]'}`;
+
+  const getHeaderSubtitle = (): string | null => {
+    if (!selectedItem) return null;
+    if (selectedItem.kind === 'mcd-entity') {
+      const e = project.mcd.entities.find((x) => x.id === selectedItem.id);
+      return e ? `Entité : ${e.name}` : 'Entité';
+    }
+    if (selectedItem.kind === 'mcd-association') {
+      const a = project.mcd.associations.find((x) => x.id === selectedItem.id);
+      return a ? `Association : ${a.name}` : 'Association';
+    }
+    if (selectedItem.kind === 'mcd-link') {
+      const l = project.mcd.links.find((x) => x.id === selectedItem.id);
+      return l ? `Lien : ${l.cardinalityMin},${l.cardinalityMax}` : 'Lien';
+    }
+    if (selectedItem.kind === 'mcd-inheritance') return 'Héritage Merise 2';
+    if (selectedItem.kind === 'mcd-constraint') {
+      const c = project.mcd.constraints.find((x) => x.id === selectedItem.id);
+      return c ? `Contrainte : ${c.type}` : 'Contrainte';
+    }
+    if (selectedItem.kind === 'mcd-note') return 'Commentaire';
+    if (selectedItem.kind === 'mld-table') {
+      const t = project.mld.tables.find((x) => x.id === selectedItem.id);
+      return t ? `Table : ${t.name}` : 'Table MLD';
+    }
+    if (selectedItem.kind === 'mcc-actor') {
+      const a = project.mcc.actors.find((x) => x.id === selectedItem.id);
+      return a ? `Acteur : ${a.name}` : 'Acteur MCC';
+    }
+    if (selectedItem.kind === 'mcc-flow') {
+      const f = project.mcc.flows.find((x) => x.id === selectedItem.id);
+      return f ? `Flux : ${f.label}` : 'Flux MCC';
+    }
+    if (selectedItem.kind === 'mct-event') return 'Événement MCT';
+    if (selectedItem.kind === 'mct-sync') return 'Synchronisation MCT';
+    if (selectedItem.kind === 'mct-operation') return 'Opération MCT';
+    if (selectedItem.kind === 'mot-task') return 'Tâche MOT';
+    return null;
+  };
+
+  const subtitle = getHeaderSubtitle();
 
   const renderContent = () => {
     if (!selectedItem) {
       return (
-        <div className="p-4 text-xs opacity-60 space-y-2">
-          <p className="font-medium">Aucun élément sélectionné.</p>
-          <p>Cliquez sur une entité, association, lien, table, acteur ou opération pour modifier ses propriétés.</p>
+        <div className={`p-4 text-[13px] space-y-2 leading-relaxed ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+          <p className={`font-medium ${isDark ? 'text-[#E2E8F0]' : 'text-[#334155]'}`}>Aucun élément sélectionné</p>
+          <p className="text-xs">Cliquez sur une entité, association, lien ou table pour modifier ses propriétés.</p>
         </div>
       );
     }
@@ -37,90 +79,173 @@ export function Inspector() {
       if (!ent) return null;
       const dictMap = new Map(project.dictionary.map((d) => [d.id, d]));
 
+      const handleQuickAdd = () => {
+        if (!newAttrCode.trim()) return;
+        store.quickAddAttributeToMcdEntity(ent.id, newAttrCode.trim(), newAttrType, false);
+        setNewAttrCode('');
+        setShowQuickAddAttr(false);
+      };
+
       return (
-        <div className="p-3 space-y-3 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-blue-400">Entité MCD</span>
-            <button onClick={() => store.deleteMcdEntity(ent.id)} className="p-1 text-rose-400 hover:bg-rose-500/15 rounded cursor-pointer" title="Supprimer">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
+        <div className="p-4 space-y-5 text-[13px]">
           <div>
-            <label className={labelCls}>Nom</label>
-            <input className={inputCls} value={ent.name} onChange={(e) => store.updateMcdEntity(ent.id, { name: e.target.value })} />
-          </div>
-          <div>
-            <label className={labelCls}>Code technique</label>
-            <input className={inputCls} value={ent.code} onChange={(e) => store.updateMcdEntity(ent.id, { code: e.target.value })} />
-          </div>
-          <div>
-            <label className={labelCls}>Couleur d'en-tête</label>
-            <input type="color" value={ent.color ?? '#3b82f6'} onChange={(e) => store.updateMcdEntity(ent.id, { color: e.target.value })} className="h-7 w-full rounded cursor-pointer" />
+            <div className="flex items-center justify-between mb-1.5">
+              <label className={`text-[13px] font-semibold ${isDark ? 'text-[#E2E8F0]' : 'text-[#0F172A]'}`}>Nom</label>
+              <button
+                onClick={() => store.deleteMcdEntity(ent.id)}
+                className="p-1 text-[#94A3B8] hover:text-rose-500 hover:bg-rose-500/10 rounded-md cursor-pointer transition"
+                title="Supprimer l'entité"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <input
+              className={inputCls}
+              value={ent.name}
+              onChange={(e) => store.updateMcdEntity(ent.id, { name: e.target.value })}
+            />
           </div>
 
-          <div className="space-y-1.5 pt-2 border-t border-slate-700/40">
-            <label className={labelCls}>Attributs ({ent.attributes.length})</label>
-            {ent.attributes.map((a) => {
-              const entry = dictMap.get(a.dictionaryId);
-              return (
-                <div key={a.dictionaryId} className="flex items-center justify-between gap-1 rounded px-2 py-1 bg-slate-500/10">
-                  <button
-                    onClick={() => store.toggleMcdEntityIdentifier(ent.id, a.dictionaryId)}
-                    title="Basculer identifiant (PK)"
-                    className={`cursor-pointer ${a.isIdentifier ? 'text-amber-400' : 'opacity-30 hover:opacity-80'}`}
-                  >
-                    <Key className="h-3 w-3" />
-                  </button>
-                  <span className={`flex-1 truncate ${a.isIdentifier ? 'underline font-semibold' : ''}`}>
-                    {entry?.code ?? a.dictionaryId}
-                  </span>
-                  <span className="text-[10px] opacity-60">{entry?.logicalType}</span>
-                  <button
-                    onClick={() => {
-                      const dupId = store.duplicateDictionaryEntry(a.dictionaryId);
-                      if (dupId) {
-                        store.removeAttributeFromMcdEntity(ent.id, a.dictionaryId);
-                        store.addAttributeToMcdEntity(ent.id, dupId, a.isIdentifier);
-                      }
+          <div className="space-y-2.5">
+            <label className={labelCls}>Attributs</label>
+            <div className="space-y-2">
+              {ent.attributes.map((a) => {
+                const entry = dictMap.get(a.dictionaryId);
+                return (
+                  <div key={a.dictionaryId} className="group flex items-center gap-1.5">
+                    <div
+                      className={`flex flex-1 min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 ${
+                        isDark
+                          ? 'bg-[#0F1117] border-[#3F3F46] text-[#F1F5F9]'
+                          : 'bg-white border-[#CBD5E1] text-[#1E293B]'
+                      }`}
+                    >
+                      <span className={`truncate text-[13px] ${a.isIdentifier ? 'font-medium' : ''}`}>
+                        {entry?.code ?? a.dictionaryId}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                          isDark ? 'bg-[#27272A] text-[#CBD5E1]' : 'bg-[#F1F5F9] text-[#475569]'
+                        }`}
+                      >
+                        {entry?.logicalType ?? 'TEXT'}
+                      </span>
+                    </div>
+
+                    <button
+                      onClick={() => store.toggleMcdEntityIdentifier(ent.id, a.dictionaryId)}
+                      title={a.isIdentifier ? 'Identifiant (PK) — cliquer pour retirer' : 'Définir comme identifiant (PK)'}
+                      className={`p-1 rounded-md cursor-pointer transition shrink-0 ${
+                        a.isIdentifier
+                          ? isDark
+                            ? 'text-[#E2E8F0]'
+                            : 'text-[#475569]'
+                          : 'text-[#CBD5E1] opacity-0 group-hover:opacity-100 hover:text-[#64748B]'
+                      }`}
+                    >
+                      <KeyRound className="h-4 w-4" />
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        const dupId = store.duplicateDictionaryEntry(a.dictionaryId);
+                        if (dupId) {
+                          store.removeAttributeFromMcdEntity(ent.id, a.dictionaryId);
+                          store.addAttributeToMcdEntity(ent.id, dupId, a.isIdentifier);
+                        }
+                      }}
+                      title="Dupliquer dans le dictionnaire"
+                      className="p-1 rounded-md text-[#94A3B8] opacity-0 group-hover:opacity-100 hover:text-[#2563EB] cursor-pointer transition shrink-0"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      onClick={() => store.removeAttributeFromMcdEntity(ent.id, a.dictionaryId)}
+                      title="Retirer l'attribut"
+                      className="p-1 rounded-md text-[#94A3B8] opacity-0 group-hover:opacity-100 hover:text-rose-500 cursor-pointer transition shrink-0"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {showQuickAddAttr && (
+              <div
+                className={`p-2.5 rounded-lg border space-y-2 ${
+                  isDark ? 'bg-[#0F1117] border-[#27272A]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
+                }`}
+              >
+                <div className="flex gap-1.5">
+                  <input
+                    autoFocus
+                    placeholder="code_attribut"
+                    className={inputCls}
+                    value={newAttrCode}
+                    onChange={(e) => setNewAttrCode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleQuickAdd();
+                      if (e.key === 'Escape') setShowQuickAddAttr(false);
                     }}
-                    title="Dupliquer l'attribut dans le dictionnaire"
-                    className="opacity-50 hover:opacity-100 cursor-pointer"
+                  />
+                  <select
+                    className={`${inputCls} !w-28 shrink-0`}
+                    value={newAttrType}
+                    onChange={(e) => setNewAttrType(e.target.value as LogicalType)}
                   >
-                    <Copy className="h-3 w-3" />
+                    {LOGICAL_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    onClick={() => setShowQuickAddAttr(false)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                      isDark ? 'text-[#94A3B8] hover:bg-white/5' : 'text-[#64748B] hover:bg-[#E2E8F0]/60'
+                    }`}
+                  >
+                    Annuler
                   </button>
                   <button
-                    onClick={() => store.removeAttributeFromMcdEntity(ent.id, a.dictionaryId)}
-                    className="text-rose-400 opacity-70 hover:opacity-100 cursor-pointer"
+                    onClick={handleQuickAdd}
+                    className="rounded-md bg-[#2563EB] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1D4ED8] cursor-pointer"
                   >
-                    <Trash2 className="h-3 w-3" />
+                    Valider
                   </button>
                 </div>
-              );
-            })}
-
-            <div className="pt-2 space-y-1.5">
-              <div className="text-[10px] opacity-60">Ajout rapide (crée dans le dictionnaire)</div>
-              <div className="flex gap-1">
-                <input
-                  placeholder="code_attribut"
-                  className={inputCls}
-                  value={newAttrCode}
-                  onChange={(e) => setNewAttrCode(e.target.value)}
-                />
-                <select className={inputCls} value={newAttrType} onChange={(e) => setNewAttrType(e.target.value as LogicalType)}>
-                  {LOGICAL_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
               </div>
-              <button
-                onClick={() => {
-                  if (!newAttrCode.trim()) return;
-                  store.quickAddAttributeToMcdEntity(ent.id, newAttrCode.trim(), newAttrType, false);
-                  setNewAttrCode('');
-                }}
-                className="flex w-full items-center justify-center gap-1 rounded bg-blue-600 py-1 text-xs font-medium text-white hover:bg-blue-500 cursor-pointer"
-              >
-                <Plus className="h-3 w-3" /> Ajouter l'attribut
-              </button>
+            )}
+
+            <button
+              onClick={() => {
+                if (showQuickAddAttr && newAttrCode.trim()) {
+                  handleQuickAdd();
+                } else {
+                  setShowQuickAddAttr(true);
+                }
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] transition shadow-xs cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Ajouter un attribut</span>
+            </button>
+          </div>
+
+          <div className={`pt-4 border-t space-y-3 ${isDark ? 'border-[#27272A]' : 'border-[#F1F5F9]'}`}>
+            <div>
+              <label className={`block text-xs font-medium mb-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                Code technique
+              </label>
+              <input
+                className={inputCls}
+                value={ent.code}
+                onChange={(e) => store.updateMcdEntity(ent.id, { code: e.target.value })}
+              />
             </div>
           </div>
         </div>
@@ -826,16 +951,23 @@ export function Inspector() {
     <aside
       className={`w-72 shrink-0 border-l overflow-y-auto ${
         isDark
-          ? 'bg-[#242426] border-white/10 text-[#F5F5F7]'
-          : 'bg-[#FBFBFD] border-black/[0.08] text-[#1D1D1F]'
+          ? 'bg-[#18181B] border-[#27272A] text-[#F1F5F9]'
+          : 'bg-white border-[#E2E8F0] text-[#0F172A]'
       }`}
     >
       <div
-        className={`px-3.5 py-2.5 border-b text-[10px] font-semibold uppercase tracking-wider text-[#86868B] ${
-          isDark ? 'border-white/10' : 'border-black/[0.07]'
+        className={`px-4 py-3.5 border-b ${
+          isDark ? 'border-[#27272A]' : 'border-[#F1F5F9]'
         }`}
       >
-        Inspecteur
+        <div className={`text-[15px] font-semibold tracking-tight ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
+          Propriétés
+        </div>
+        {subtitle && (
+          <div className={`text-xs mt-0.5 truncate ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+            {subtitle}
+          </div>
+        )}
       </div>
       {renderContent()}
     </aside>
