@@ -1,10 +1,16 @@
 import { useState, useRef, useEffect } from 'react';
-import { Download, FileCode, FileJson, FileText, Image, ChevronDown } from 'lucide-react';
+import { Download, FileCode, FileJson, FileText, Image, ChevronDown, Package } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { serializeProject } from '../../core/persistence';
 import { generateSqlDdl } from '../../core/mldToSql';
 import { exportProjectHtml, exportProjectMarkdown } from '../../core/reportExporter';
-import { downloadTextFile, exportCanvasElement } from '../utils/canvasExport';
+import {
+  exportWinDesignBundleZip,
+  exportWinDesignMcd,
+  exportWinDesignMlr,
+  exportWinDesignWorkspace,
+} from '../../core/winDesignCodec';
+import { downloadBinaryFile, downloadTextFile, exportCanvasElement } from '../utils/canvasExport';
 
 export function ExportMenu() {
   const [open, setOpen] = useState(false);
@@ -93,6 +99,55 @@ export function ExportMenu() {
           >
             <FileText className="h-3.5 w-3.5 text-indigo-400" />
             Rapport imprimable (.html)
+          </button>
+
+          <div className={`my-1 border-t ${theme === 'dark' ? 'border-white/10' : 'border-black/[0.07]'}`} />
+          <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#86868B]">
+            Win'Design (IUT)
+          </div>
+          <button
+            onClick={() => {
+              const ws = exportWinDesignWorkspace(project.metadata.name, [
+                { filename: `${slug}.mcd`, label: `${slug}_MCD` },
+                { filename: `${slug}.mlr`, label: `${slug}_MLR` },
+              ]);
+              downloadTextFile(`${slug}.ws`, ws, 'text/plain;charset=iso-8859-1');
+              setOpen(false);
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+          >
+            <FileText className="h-3.5 w-3.5 text-[#0071E3]" />
+            Workspace Win'Design (.ws)
+          </button>
+          <button
+            onClick={() => {
+              downloadBinaryFile(`${slug}.mcd`, exportWinDesignMcd(project));
+              setOpen(false);
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+          >
+            <Package className="h-3.5 w-3.5 text-amber-500" />
+            MCD Win'Design (.mcd) <span className="ml-auto text-[9px] opacity-60">exp.</span>
+          </button>
+          <button
+            onClick={() => {
+              downloadBinaryFile(`${slug}.mlr`, exportWinDesignMlr(project));
+              setOpen(false);
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+          >
+            <Package className="h-3.5 w-3.5 text-emerald-500" />
+            MLR Win'Design (.mlr) <span className="ml-auto text-[9px] opacity-60">exp.</span>
+          </button>
+          <button
+            onClick={() => {
+              downloadBinaryFile(`${slug}-windesign.zip`, exportWinDesignBundleZip(project), 'application/zip');
+              setOpen(false);
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
+          >
+            <Package className="h-3.5 w-3.5 text-indigo-500" />
+            Pack complet (.ws + .mcd + .mlr)
           </button>
 
           {canExportCanvas && (

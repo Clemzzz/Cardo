@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useProjectStore, type ActiveView } from '../../store/useProjectStore';
 import { parseProjectJson } from '../../core/persistence';
+import { importWinDesignMcd, importWinDesignMlr, parseWinDesignWorkspace } from '../../core/winDesignCodec';
 import { ExportMenu } from '../components/ExportMenu';
 
 const TABS: { id: ActiveView; label: string; icon: typeof Boxes }[] = [
@@ -62,16 +63,56 @@ export function TopBar({ onOpenSqlImport }: TopBarProps) {
   const handleOpenFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = parseProjectJson(String(reader.result ?? ''));
-      if (res.ok) {
-        loadProject(res.project);
-      } else {
-        window.alert(res.error);
-      }
-    };
-    reader.readAsText(file);
+    const lower = file.name.toLowerCase();
+
+    if (lower.endsWith('.mcd') || lower.endsWith('.mcd.bak')) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const bytes = new Uint8Array(reader.result as ArrayBuffer);
+          const proj = importWinDesignMcd(bytes, file.name);
+          loadProject(proj);
+          setActiveView('mcd');
+        } catch (err) {
+          window.alert(`Erreur lors de l'import Win'Design (.mcd) : ${(err as Error).message}`);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else if (lower.endsWith('.mlr') || lower.endsWith('.mlr.bak')) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const bytes = new Uint8Array(reader.result as ArrayBuffer);
+          const proj = importWinDesignMlr(bytes, file.name);
+          loadProject(proj);
+          setActiveView('mld');
+        } catch (err) {
+          window.alert(`Erreur lors de l'import Win'Design (.mlr) : ${(err as Error).message}`);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else if (lower.endsWith('.ws') || lower.endsWith('.ws.bak')) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const ws = parseWinDesignWorkspace(String(reader.result ?? ''));
+        const list = ws.files.map((f) => `• ${f.label} (${f.filename})`).join('\n');
+        window.alert(
+          `Workspace Win'Design « ${ws.name} » détecté :\n${list || '(vide)'}\n\nOuvrez directement l'un des fichiers .mcd ou .mlr listés ci-dessus pour charger le modèle.`
+        );
+      };
+      reader.readAsText(file);
+    } else {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = parseProjectJson(String(reader.result ?? ''));
+        if (res.ok) {
+          loadProject(res.project);
+        } else {
+          window.alert(res.error);
+        }
+      };
+      reader.readAsText(file);
+    }
     e.target.value = '';
   };
 
@@ -105,13 +146,13 @@ export function TopBar({ onOpenSqlImport }: TopBarProps) {
           <button onClick={resetToEmpty} title="Nouveau projet vide" className={iconBtn}>
             <FilePlus2 className="h-3.5 w-3.5" />
           </button>
-          <button onClick={() => fileInputRef.current?.click()} title="Ouvrir (.merise.json)" className={iconBtn}>
+          <button onClick={() => fileInputRef.current?.click()} title="Ouvrir (.merise.json, .mcd, .mlr, .ws)" className={iconBtn}>
             <FolderOpen className="h-3.5 w-3.5" />
           </button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".json,.merise.json"
+            accept=".json,.merise.json,.mcd,.mlr,.ws,.bak"
             onChange={handleOpenFile}
             className="hidden"
           />
