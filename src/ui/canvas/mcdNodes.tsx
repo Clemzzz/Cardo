@@ -150,17 +150,46 @@ export function McdInheritanceNode({ data, selected }: NodeProps) {
   const label = inheritance.constraint === 'NONE' ? '∅' : inheritance.constraint;
 
   return (
-    <div className={`merise-node relative flex flex-col items-center justify-center ${selected ? 'is-selected scale-110' : ''}`}>
-      <Handle type="source" position={RFPosition.Top} id="top" className="!bg-[#2563EB] !border-white !w-2 !h-2" />
-      <Handle type="source" position={RFPosition.Right} id="right" className="!bg-[#2563EB] !border-white !w-2 !h-2" />
-      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#2563EB] !border-white !w-2 !h-2" />
-      <Handle type="source" position={RFPosition.Left} id="left" className="!bg-[#2563EB] !border-white !w-2 !h-2" />
-      <svg width="46" height="40" viewBox="0 0 46 40">
+    <div
+      className={`merise-node relative h-[40px] w-[46px] flex items-center justify-center ${
+        selected ? 'is-selected scale-110' : ''
+      }`}
+    >
+      <Handle
+        type="source"
+        position={RFPosition.Top}
+        id="top"
+        style={{ top: 2 }}
+        className="!bg-[#2563EB] !border-white !w-2 !h-2"
+      />
+      <Handle
+        type="source"
+        position={RFPosition.Right}
+        id="right"
+        style={{ right: 12, top: '54%' }}
+        className="!bg-[#2563EB] !border-white !w-2 !h-2"
+      />
+      <Handle
+        type="source"
+        position={RFPosition.Bottom}
+        id="bottom"
+        style={{ bottom: 2 }}
+        className="!bg-[#2563EB] !border-white !w-2 !h-2"
+      />
+      <Handle
+        type="source"
+        position={RFPosition.Left}
+        id="left"
+        style={{ left: 12, top: '54%' }}
+        className="!bg-[#2563EB] !border-white !w-2 !h-2"
+      />
+      <svg width="46" height="40" viewBox="0 0 46 40" className="block overflow-visible">
         <polygon
-          points="23,3 43,37 3,37"
+          points="23,2 44,38 2,38"
           fill={isDark ? '#18181B' : '#FFFFFF'}
           stroke={selected ? '#2563EB' : isDark ? '#52525B' : '#94A3B8'}
           strokeWidth={selected ? '2' : '1.5'}
+          strokeLinejoin="round"
         />
         <text
           x="23"

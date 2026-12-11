@@ -190,8 +190,8 @@ export default function App() {
         return;
       }
 
-      // Quick-create shortcuts per active view
-      if (key === 'e') {
+      // Quick-create shortcuts per active view (Shift + letter to avoid accidental triggers)
+      if (e.shiftKey && key === 'e') {
         if (store.activeView === 'mcd') {
           e.preventDefault();
           store.addMcdEntity(`Entite_${store.project.mcd.entities.length + 1}`);
@@ -199,7 +199,7 @@ export default function App() {
           e.preventDefault();
           store.addMctEvent('Événement déclencheur', 'trigger');
         }
-      } else if (key === 'a') {
+      } else if (e.shiftKey && key === 'a') {
         if (store.activeView === 'mcd') {
           e.preventDefault();
           store.addMcdAssociation(`Assoc_${store.project.mcd.associations.length + 1}`);
@@ -207,10 +207,10 @@ export default function App() {
           e.preventDefault();
           store.addMccActor('Acteur interne', 'internal');
         }
-      } else if (key === 'n' && store.activeView === 'mcd') {
+      } else if (e.shiftKey && key === 'n' && store.activeView === 'mcd') {
         e.preventDefault();
         store.addMcdNote();
-      } else if (key === 'c' && store.activeView === 'mcd') {
+      } else if (e.shiftKey && key === 'c' && store.activeView === 'mcd') {
         e.preventDefault();
         store.addMcdConstraint('CIF');
       }

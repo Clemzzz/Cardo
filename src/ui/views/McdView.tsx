@@ -130,22 +130,24 @@ export function McdView() {
       const smartParent = pickSmartHandles(pParent, inh.position);
       list.push({
         id: `edge_inh_parent_${inh.id}`,
+        type: 'straight',
         source: inh.parentEntityId,
         target: inh.id,
         sourceHandle: smartParent.aHandle,
         targetHandle: smartParent.bHandle,
-        style: { stroke: '#6366f1', strokeWidth: 2 },
+        style: { stroke: '#6366f1', strokeWidth: 1.75 },
       });
       for (const cid of inh.childEntityIds) {
         const pChild = entPos.get(cid) ?? { x: 0, y: 0 };
         const smartChild = pickSmartHandles(inh.position, pChild);
         list.push({
           id: `edge_inh_child_${inh.id}_${cid}`,
+          type: 'straight',
           source: inh.id,
           target: cid,
           sourceHandle: smartChild.aHandle,
           targetHandle: smartChild.bHandle,
-          style: { stroke: '#6366f1', strokeWidth: 2, strokeDasharray: '4 3' },
+          style: { stroke: '#6366f1', strokeWidth: 1.75, strokeDasharray: '4 3' },
         });
       }
     }

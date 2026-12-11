@@ -22,10 +22,10 @@ const GROUPS: { title: string; items: { keys: string[]; label: string }[] }[] = 
   {
     title: 'Création rapide',
     items: [
-      { keys: ['E'], label: 'Ajouter une Entité (MCD) ou un Événement (MCT)' },
-      { keys: ['A'], label: 'Ajouter une Association (MCD) ou un Acteur (MCC)' },
-      { keys: ['N'], label: 'Ajouter un Commentaire / Note (MCD)' },
-      { keys: ['C'], label: 'Ajouter une Contrainte (MCD)' },
+      { keys: ['Shift', 'E'], label: 'Ajouter une Entité (MCD) ou un Événement (MCT)' },
+      { keys: ['Shift', 'A'], label: 'Ajouter une Association (MCD) ou un Acteur (MCC)' },
+      { keys: ['Shift', 'N'], label: 'Ajouter un Commentaire / Note (MCD)' },
+      { keys: ['Shift', 'C'], label: 'Ajouter une Contrainte (MCD)' },
     ],
   },
   {
