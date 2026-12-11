@@ -8,34 +8,28 @@ export function MccActorNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`min-w-[160px] rounded-lg px-4 py-3 text-center text-xs shadow-md ${
-        isExternal ? 'border-2 border-dashed' : 'border-2'
+      className={`min-w-[165px] rounded-xl px-4 py-3 text-center text-xs transition-shadow ${
+        isExternal ? 'border-2 border-dashed' : 'border'
       } ${
         selected
-          ? 'border-blue-400 ring-2 ring-blue-500/40'
-          : isExternal
-            ? isDark
-              ? 'border-amber-500/80 bg-amber-950/30 text-amber-100'
-              : 'border-amber-600 bg-amber-50 text-amber-950'
-            : isDomain
-              ? isDark
-                ? 'border-violet-500 bg-violet-950/30 text-violet-100'
-                : 'border-violet-600 bg-violet-50 text-violet-950'
-              : isDark
-                ? 'border-blue-500/80 bg-slate-900 text-slate-100'
-                : 'border-blue-600 bg-blue-50 text-slate-900'
+          ? 'border-[#0071E3] ring-2 ring-[#0071E3]/25 shadow-md'
+          : isDark
+            ? 'border-white/15 bg-[#2C2C2E] text-[#F5F5F7] shadow-sm'
+            : isExternal
+              ? 'border-[#86868B]/60 bg-[#FBFBFD] text-[#1D1D1F] shadow-[0_2px_8px_rgba(0,0,0,0.04)]'
+              : 'border-black/[0.1] bg-white text-[#1D1D1F] shadow-[0_2px_10px_rgba(0,0,0,0.05)]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Left} className="!bg-blue-400 !w-2.5 !h-2.5" />
-      <Handle type="source" position={RFPosition.Right} className="!bg-blue-400 !w-2.5 !h-2.5" />
-      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-blue-400 !w-2.5 !h-2.5" />
-      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-blue-400 !w-2.5 !h-2.5" />
+      <Handle type="target" position={RFPosition.Left} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Right} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
 
-      <div className="text-[9px] uppercase tracking-wider opacity-60 mb-0.5">
+      <div className="text-[9px] uppercase tracking-wider text-[#86868B] mb-0.5 font-medium">
         {isExternal ? 'Acteur externe' : isDomain ? 'Domaine' : 'Acteur interne'}
       </div>
-      <div className="font-bold">{actor.name}</div>
-      {actor.description && <div className="mt-1 text-[10px] opacity-70 max-w-[180px]">{actor.description}</div>}
+      <div className="font-semibold tracking-tight">{actor.name}</div>
+      {actor.description && <div className="mt-1 text-[10px] text-[#6E6E73] max-w-[180px]">{actor.description}</div>}
     </div>
   );
 }

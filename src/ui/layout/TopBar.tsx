@@ -25,7 +25,7 @@ const TABS: { id: ActiveView; label: string; icon: typeof Boxes }[] = [
   { id: 'mcd', label: 'MCD', icon: Boxes },
   { id: 'mld', label: 'MLD', icon: Table2 },
   { id: 'mpd', label: 'MPD / SQL', icon: Database },
-  { id: 'mcc', label: 'MCC (Flux)', icon: Share2 },
+  { id: 'mcc', label: 'MCC', icon: Share2 },
   { id: 'mct', label: 'MCT', icon: GitBranch },
   { id: 'mot', label: 'MOT', icon: LayoutGrid },
 ];
@@ -53,6 +53,11 @@ export function TopBar({ onOpenSqlImport }: TopBarProps) {
   } = useProjectStore();
 
   const isDark = theme === 'dark';
+  const iconBtn = `p-1.5 rounded-lg transition cursor-pointer ${
+    isDark
+      ? 'text-[#AEAEB2] hover:bg-white/10 hover:text-white'
+      : 'text-[#6E6E73] hover:bg-black/[0.05] hover:text-[#1D1D1F]'
+  }`;
 
   const handleOpenFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -72,39 +77,35 @@ export function TopBar({ onOpenSqlImport }: TopBarProps) {
 
   return (
     <header
-      className={`flex h-12 shrink-0 items-center justify-between gap-3 border-b px-3 ${
+      className={`flex h-13 shrink-0 items-center justify-between gap-3 border-b px-4 backdrop-blur-xl ${
         isDark
-          ? 'bg-slate-900 border-slate-800 text-slate-100'
-          : 'bg-white border-slate-200 text-slate-900'
+          ? 'bg-[#2C2C2E]/85 border-white/10 text-[#F5F5F7]'
+          : 'bg-white/85 border-black/[0.08] text-[#1D1D1F]'
       }`}
     >
       {/* Left: Brand & Project title */}
       <div className="flex items-center gap-1.5 shrink-0">
-        <div className="flex items-center gap-1.5 font-bold text-sm tracking-tight text-blue-500 shrink-0">
-          <Boxes className="h-4 w-4" />
+        <div className="flex items-center gap-2 font-semibold text-[13px] tracking-tight shrink-0">
+          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#0071E3] text-white shadow-xs">
+            <Boxes className="h-3.5 w-3.5" />
+          </div>
           <span className="hidden xl:inline">Merise Studio</span>
         </div>
-        <span className="hidden xl:inline opacity-30">/</span>
+        <span className="hidden xl:inline opacity-25 text-sm">/</span>
         <input
           value={project.metadata.name}
           onChange={(e) => updateMetadata({ name: e.target.value })}
-          className="w-28 xl:w-40 truncate rounded px-1.5 py-0.5 text-xs font-medium bg-transparent hover:bg-slate-500/15 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className={`w-28 xl:w-40 truncate rounded-md px-2 py-1 text-xs font-medium bg-transparent transition focus:outline-none focus:ring-2 focus:ring-[#0071E3]/40 ${
+            isDark ? 'hover:bg-white/8' : 'hover:bg-black/[0.04]'
+          }`}
           title="Nom du projet"
         />
 
         <div className="flex items-center gap-0.5 ml-1">
-          <button
-            onClick={resetToEmpty}
-            title="Nouveau projet vide"
-            className="p-1.5 rounded hover:bg-slate-500/20 cursor-pointer"
-          >
+          <button onClick={resetToEmpty} title="Nouveau projet vide" className={iconBtn}>
             <FilePlus2 className="h-3.5 w-3.5" />
           </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            title="Ouvrir un fichier .merise.json"
-            className="p-1.5 rounded hover:bg-slate-500/20 cursor-pointer"
-          >
+          <button onClick={() => fileInputRef.current?.click()} title="Ouvrir (.merise.json)" className={iconBtn}>
             <FolderOpen className="h-3.5 w-3.5" />
           </button>
           <input
@@ -114,79 +115,71 @@ export function TopBar({ onOpenSqlImport }: TopBarProps) {
             onChange={handleOpenFile}
             className="hidden"
           />
-          <button
-            onClick={resetToSample}
-            title="Charger le projet exemple (Gestion de Commandes)"
-            className="p-1.5 rounded hover:bg-slate-500/20 text-amber-400 cursor-pointer"
-          >
+          <button onClick={resetToSample} title="Charger le projet exemple" className={iconBtn}>
             <Sparkles className="h-3.5 w-3.5" />
           </button>
-          <button
-            onClick={onOpenSqlImport}
-            title="Importer un script SQL (Rétro-ingénierie)"
-            className="p-1.5 rounded hover:bg-slate-500/20 text-emerald-400 cursor-pointer"
-          >
+          <button onClick={onOpenSqlImport} title="Importer un script SQL" className={iconBtn}>
             <Upload className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Center: 7 Merise Model Tabs */}
-      <nav className="flex flex-1 min-w-0 items-center justify-center gap-0.5 overflow-x-auto">
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeView === tab.id;
-          const showStale = tab.id === 'mld' && project.mld.isStale;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveView(tab.id)}
-              className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer shrink-0 ${
-                active
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : isDark
-                    ? 'text-slate-300 hover:bg-slate-800'
-                    : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{tab.label}</span>
-              {showStale && (
-                <span
-                  className="ml-0.5 h-2 w-2 rounded-full bg-amber-400"
-                  title="MLD désynchronisé par rapport au MCD"
-                />
-              )}
-            </button>
-          );
-        })}
+      {/* Center: macOS Segmented Control Tabs */}
+      <nav className="flex flex-1 min-w-0 items-center justify-center overflow-x-auto">
+        <div
+          className={`inline-flex items-center gap-0.5 rounded-xl p-1 ${
+            isDark ? 'bg-white/[0.07]' : 'bg-black/[0.045]'
+          }`}
+        >
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeView === tab.id;
+            const showStale = tab.id === 'mld' && project.mld.isStale;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveView(tab.id)}
+                className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer shrink-0 ${
+                  active
+                    ? isDark
+                      ? 'bg-[#3A3A3C] text-white shadow-xs'
+                      : 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                    : isDark
+                      ? 'text-[#AEAEB2] hover:text-white'
+                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                }`}
+              >
+                <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#0071E3]' : 'opacity-70'}`} />
+                <span>{tab.label}</span>
+                {showStale && (
+                  <span
+                    className="ml-0.5 h-1.5 w-1.5 rounded-full bg-amber-500"
+                    title="MLD désynchronisé par rapport au MCD"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {/* Right: Undo/Redo, Export, Theme */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          onClick={undo}
-          disabled={!canUndo}
-          title="Annuler (Ctrl+Z)"
-          className="p-1.5 rounded hover:bg-slate-500/20 disabled:opacity-30 cursor-pointer"
-        >
+      <div className="flex items-center gap-1 shrink-0">
+        <button onClick={undo} disabled={!canUndo} title="Annuler (Ctrl+Z)" className={`${iconBtn} disabled:opacity-30`}>
           <Undo2 className="h-3.5 w-3.5" />
         </button>
-        <button
-          onClick={redo}
-          disabled={!canRedo}
-          title="Rétablir (Ctrl+Y)"
-          className="p-1.5 rounded hover:bg-slate-500/20 disabled:opacity-30 cursor-pointer"
-        >
+        <button onClick={redo} disabled={!canRedo} title="Rétablir (Ctrl+Y)" className={`${iconBtn} disabled:opacity-30`}>
           <Redo2 className="h-3.5 w-3.5" />
         </button>
-        <ExportMenu />
+        <div className="mx-0.5">
+          <ExportMenu />
+        </div>
         <button
           onClick={toggleTheme}
-          title={isDark ? 'Passer en thème clair' : 'Passer en thème sombre'}
-          className="p-1.5 rounded hover:bg-slate-500/20 cursor-pointer"
+          title={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+          className={iconBtn}
         >
-          {isDark ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4 text-slate-600" />}
+          {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
         </button>
       </div>
     </header>

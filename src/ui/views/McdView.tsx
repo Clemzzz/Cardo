@@ -57,7 +57,7 @@ export function McdView() {
         type: 'mcdInheritance',
         position: inh.position,
         selected: selectedItem?.id === inh.id,
-        data: { inheritance: inh },
+        data: { inheritance: inh, isDark },
       });
     }
     for (const cst of project.mcd.constraints) {
@@ -66,7 +66,7 @@ export function McdView() {
         type: 'mcdConstraint',
         position: cst.position,
         selected: selectedItem?.id === cst.id,
-        data: { constraint: cst },
+        data: { constraint: cst, isDark },
       });
     }
     for (const note of project.mcd.notes) {
@@ -75,7 +75,7 @@ export function McdView() {
         type: 'mcdNote',
         position: note.position,
         selected: selectedItem?.id === note.id,
-        data: { note },
+        data: { note, isDark },
       });
     }
     return list;
@@ -228,22 +228,26 @@ export function McdView() {
         fitView
         colorMode={theme}
       >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color={isDark ? '#3A3A3C' : '#D2D2D7'} />
         <Controls />
         <MiniMap pannable zoomable />
         <Panel position="top-right" className="flex items-center gap-2">
           <button
             onClick={handleAutoLayout}
-            className="flex items-center gap-1.5 rounded-md bg-slate-800/90 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700 cursor-pointer shadow"
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition cursor-pointer shadow-xs ${
+              isDark
+                ? 'bg-[#2C2C2E]/90 border-white/12 text-[#F5F5F7] hover:bg-[#3A3A3C]'
+                : 'bg-white/90 border-black/[0.09] text-[#1D1D1F] hover:bg-white'
+            }`}
           >
-            <LayoutDashboard className="h-3.5 w-3.5 text-sky-400" /> Auto-layout
+            <LayoutDashboard className="h-3.5 w-3.5 text-[#0071E3]" /> Auto-layout
           </button>
           <button
             onClick={() => {
               syncMldFromMcd();
               setActiveView('mld');
             }}
-            className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 cursor-pointer shadow"
+            className="flex items-center gap-1.5 rounded-lg bg-[#0071E3] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0077ED] cursor-pointer shadow-xs transition"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Générer le MLD
           </button>

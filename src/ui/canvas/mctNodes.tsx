@@ -7,38 +7,38 @@ export function MctEventNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`min-w-[150px] max-w-[210px] rounded-full border-2 px-4 py-2 text-center text-xs shadow ${
+      className={`min-w-[155px] max-w-[220px] rounded-full border px-4 py-2 text-center text-xs shadow-[0_2px_8px_rgba(0,0,0,0.05)] ${
         selected
-          ? 'border-blue-400 ring-2 ring-blue-500/40'
-          : isResult
-            ? isDark
-              ? 'border-emerald-500 bg-emerald-950/40 text-emerald-100'
-              : 'border-emerald-600 bg-emerald-50 text-emerald-950'
-            : isDark
-              ? 'border-amber-500 bg-amber-950/40 text-amber-100'
-              : 'border-amber-600 bg-amber-50 text-amber-950'
+          ? 'border-[#0071E3] ring-2 ring-[#0071E3]/25'
+          : isDark
+            ? 'border-white/15 bg-[#2C2C2E] text-[#F5F5F7]'
+            : isResult
+              ? 'border-emerald-500/35 bg-white text-[#1D1D1F]'
+              : 'border-amber-500/35 bg-white text-[#1D1D1F]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Top} className="!bg-amber-400 !w-2.5 !h-2.5" />
+      <Handle type="target" position={RFPosition.Top} className="!bg-[#86868B] !border-white !w-2 !h-2" />
       <div className="font-medium">{event.name}</div>
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-amber-400 !w-2.5 !h-2.5" />
+      <Handle type="source" position={RFPosition.Bottom} className="!bg-[#86868B] !border-white !w-2 !h-2" />
     </div>
   );
 }
 
 export function MctSyncNode({ data, selected }: NodeProps) {
-  const { sync } = data as unknown as { sync: MctSync };
+  const { sync, isDark } = data as unknown as { sync: MctSync; isDark?: boolean };
   return (
     <div
-      className={`min-w-[90px] rounded-md border-2 px-3 py-1.5 text-center text-xs font-bold shadow ${
+      className={`min-w-[90px] rounded-lg border px-3 py-1.5 text-center text-xs font-semibold shadow-xs ${
         selected
-          ? 'border-violet-300 bg-violet-600 text-white ring-2 ring-violet-400/40'
-          : 'border-violet-500 bg-violet-950/90 text-violet-200'
+          ? 'border-[#0071E3] bg-[#0071E3] text-white ring-2 ring-[#0071E3]/25'
+          : isDark
+            ? 'border-white/15 bg-[#3A3A3C] text-[#F5F5F7]'
+            : 'border-black/[0.12] bg-[#F5F5F7] text-[#1D1D1F]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Top} className="!bg-violet-400 !w-2.5 !h-2.5" />
+      <Handle type="target" position={RFPosition.Top} className="!bg-[#86868B] !border-white !w-2 !h-2" />
       {sync.expression}
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-violet-400 !w-2.5 !h-2.5" />
+      <Handle type="source" position={RFPosition.Bottom} className="!bg-[#86868B] !border-white !w-2 !h-2" />
     </div>
   );
 }
@@ -47,37 +47,52 @@ export function MctOperationNode({ data, selected }: NodeProps) {
   const { operation, isDark } = data as unknown as { operation: MctOperation; isDark: boolean };
   return (
     <div
-      className={`min-w-[230px] max-w-[280px] rounded-lg border-2 shadow-md overflow-hidden text-xs ${
+      className={`min-w-[235px] max-w-[290px] rounded-xl border overflow-hidden text-xs shadow-[0_2px_12px_rgba(0,0,0,0.06)] ${
         selected
-          ? 'border-blue-400 ring-2 ring-blue-500/40'
+          ? 'border-[#0071E3] ring-2 ring-[#0071E3]/25'
           : isDark
-            ? 'border-blue-600/80 bg-slate-900 text-slate-100'
-            : 'border-blue-600 bg-white text-slate-900'
+            ? 'border-white/12 bg-[#2C2C2E] text-[#F5F5F7]'
+            : 'border-black/[0.09] bg-white text-[#1D1D1F]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Top} className="!bg-blue-400 !w-2.5 !h-2.5" />
-      <div className="bg-blue-700 px-3 py-1.5 font-bold text-white text-center">{operation.name}</div>
-      <div className={`px-3 py-2 space-y-1 border-b ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+      <Handle type="target" position={RFPosition.Top} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <div
+        className={`px-3.5 py-2 font-semibold text-center border-b ${
+          isDark ? 'bg-[#3A3A3C] border-white/10 text-white' : 'bg-[#FBFBFD] border-black/[0.06] text-[#1D1D1F]'
+        }`}
+        style={{ borderTop: '3px solid #0071E3' }}
+      >
+        {operation.name}
+      </div>
+      <div className={`px-3.5 py-2.5 space-y-1 border-b ${isDark ? 'border-white/8' : 'border-black/[0.06]'}`}>
         {operation.actions.length === 0 ? (
-          <div className="italic opacity-40 text-[11px]">Aucune action</div>
+          <div className="italic text-[#86868B] text-[11px]">Aucune action</div>
         ) : (
           operation.actions.map((act, i) => (
-            <div key={i} className="text-[11px]">• {act}</div>
+            <div key={i} className="text-[11px] text-[#4A4A4F] dark:text-[#D1D1D6]">
+              • {act}
+            </div>
           ))
         )}
       </div>
-      <div className={`flex divide-x text-[10px] font-semibold ${isDark ? 'divide-slate-800 bg-slate-950/60' : 'divide-slate-200 bg-slate-50'}`}>
+      <div
+        className={`flex divide-x text-[10px] font-medium ${
+          isDark
+            ? 'divide-white/8 bg-[#242426] text-[#AEAEB2]'
+            : 'divide-black/[0.06] bg-[#FBFBFD] text-[#6E6E73]'
+        }`}
+      >
         {operation.emissionRules.length === 0 ? (
-          <div className="flex-1 px-2 py-1 text-center opacity-50">Sans règle d'émission</div>
+          <div className="flex-1 px-2 py-1.5 text-center opacity-50">Sans règle d'émission</div>
         ) : (
           operation.emissionRules.map((r) => (
-            <div key={r.id} className="flex-1 px-2 py-1 text-center truncate" title={r.condition}>
+            <div key={r.id} className="flex-1 px-2 py-1.5 text-center truncate" title={r.condition}>
               {r.condition}
             </div>
           ))
         )}
       </div>
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-emerald-400 !w-2.5 !h-2.5" />
+      <Handle type="source" position={RFPosition.Bottom} className="!bg-emerald-500 !border-white !w-2 !h-2" />
     </div>
   );
 }

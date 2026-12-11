@@ -4,53 +4,64 @@ import type { MldTable } from '../../core/types';
 export function MldTableNode({ data, selected }: NodeProps) {
   const { table, isDark } = data as unknown as { table: MldTable; isDark: boolean };
 
-  const headerBg =
+  const accent =
     table.sourceKind === 'association'
-      ? 'bg-emerald-700'
+      ? '#34C759'
       : table.sourceKind === 'inheritance'
-        ? 'bg-indigo-700'
+        ? '#5856D6'
         : table.sourceKind === 'manual'
-          ? 'bg-amber-700'
-          : 'bg-sky-700';
+          ? '#FF9500'
+          : '#0071E3';
 
   return (
     <div
-      className={`min-w-[220px] rounded-lg border-2 shadow-md overflow-hidden text-xs ${
+      className={`min-w-[230px] rounded-xl border overflow-hidden text-xs transition-shadow ${
         selected
-          ? 'border-blue-400 ring-2 ring-blue-500/40'
+          ? 'border-[#0071E3] ring-2 ring-[#0071E3]/25 shadow-md'
           : isDark
-            ? 'border-slate-700 bg-slate-900 text-slate-100'
-            : 'border-slate-300 bg-white text-slate-900'
+            ? 'border-white/12 bg-[#2C2C2E] text-[#F5F5F7] shadow-md'
+            : 'border-black/[0.09] bg-white text-[#1D1D1F] shadow-[0_2px_12px_rgba(0,0,0,0.06)]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Left} className="!bg-sky-400 !w-2.5 !h-2.5" />
-      <Handle type="source" position={RFPosition.Right} className="!bg-sky-400 !w-2.5 !h-2.5" />
-      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-sky-400 !w-2.5 !h-2.5" />
-      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-sky-400 !w-2.5 !h-2.5" />
+      <Handle type="target" position={RFPosition.Left} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Right} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
 
-      <div className={`px-3 py-1.5 font-mono font-bold text-white flex items-center justify-between ${headerBg}`}>
+      <div
+        className={`px-3.5 py-2 font-mono font-semibold flex items-center justify-between border-b ${
+          isDark ? 'bg-[#3A3A3C] border-white/10 text-white' : 'bg-[#FBFBFD] border-black/[0.06] text-[#1D1D1F]'
+        }`}
+        style={{ borderTop: `3px solid ${accent}` }}
+      >
         <span>{table.name}</span>
-        <span className="text-[9px] uppercase opacity-80">{table.sourceKind}</span>
+        <span className="text-[9px] uppercase font-sans font-medium text-[#86868B]">{table.sourceKind}</span>
       </div>
 
-      <div className={`divide-y ${isDark ? 'divide-slate-800 bg-slate-900' : 'divide-slate-100 bg-white'}`}>
+      <div className={`divide-y ${isDark ? 'divide-white/8 bg-[#2C2C2E]' : 'divide-black/[0.05] bg-white'}`}>
         {table.columns.map((col) => (
-          <div key={col.id} className="flex items-center justify-between gap-2 px-2.5 py-1">
-            <div className="flex items-center gap-1 min-w-0">
+          <div key={col.id} className="flex items-center justify-between gap-3 px-3 py-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
               {col.isPrimaryKey && (
-                <span className="rounded bg-amber-500/20 px-1 py-0.2 text-[9px] font-bold text-amber-400">PK</span>
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-600">
+                  PK
+                </span>
               )}
               {col.isForeignKey && (
-                <span className="rounded bg-sky-500/20 px-1 py-0.2 text-[9px] font-bold text-sky-400">FK</span>
+                <span className="rounded bg-[#0071E3]/12 px-1.5 py-0.5 text-[9px] font-semibold text-[#0071E3]">
+                  FK
+                </span>
               )}
               {col.isUnique && !col.isPrimaryKey && (
-                <span className="rounded bg-violet-500/20 px-1 py-0.2 text-[9px] font-bold text-violet-400">UQ</span>
+                <span className="rounded bg-indigo-500/12 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-600">
+                  UQ
+                </span>
               )}
               <span className={`font-mono truncate ${col.isPrimaryKey ? 'underline font-semibold' : ''}`}>
                 {col.name}
               </span>
             </div>
-            <span className="font-mono text-[10px] opacity-60 shrink-0">
+            <span className="font-mono text-[10px] text-[#86868B] shrink-0">
               {col.logicalType}
               {col.length ? `(${col.length})` : ''}
               {!col.nullable ? ' NN' : ''}

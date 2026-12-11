@@ -95,15 +95,19 @@ export function MccView() {
         fitView
         colorMode={theme}
       >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color={isDark ? '#3A3A3C' : '#D2D2D7'} />
         <Controls />
         <MiniMap pannable zoomable />
         <Panel position="top-right">
           <button
             onClick={handleAutoLayout}
-            className="flex items-center gap-1.5 rounded-md bg-slate-800/90 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700 cursor-pointer shadow"
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition cursor-pointer shadow-xs ${
+              isDark
+                ? 'bg-[#2C2C2E]/90 border-white/12 text-[#F5F5F7] hover:bg-[#3A3A3C]'
+                : 'bg-white/90 border-black/[0.09] text-[#1D1D1F] hover:bg-white'
+            }`}
           >
-            <LayoutDashboard className="h-3.5 w-3.5 text-sky-400" /> Auto-layout
+            <LayoutDashboard className="h-3.5 w-3.5 text-[#0071E3]" /> Auto-layout
           </button>
         </Panel>
       </ReactFlow>

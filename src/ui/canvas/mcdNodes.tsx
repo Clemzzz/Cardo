@@ -8,42 +8,44 @@ export function McdEntityNode({ data, selected }: NodeProps) {
     dictMap: Map<string, DataDictionaryEntry>;
     isDark: boolean;
   };
-  const headerColor = entity.color ?? '#3b82f6';
+  const accent = entity.color ?? '#0071E3';
 
   return (
     <div
-      className={`min-w-[180px] rounded-lg border-2 shadow-md overflow-hidden text-xs ${
+      className={`min-w-[190px] rounded-xl border overflow-hidden text-xs transition-shadow ${
         selected
-          ? 'border-blue-400 ring-2 ring-blue-500/40'
+          ? 'border-[#0071E3] ring-2 ring-[#0071E3]/25 shadow-md'
           : isDark
-            ? 'border-slate-700 bg-slate-900 text-slate-100'
-            : 'border-slate-300 bg-white text-slate-900'
+            ? 'border-white/12 bg-[#2C2C2E] text-[#F5F5F7] shadow-md'
+            : 'border-black/[0.09] bg-white text-[#1D1D1F] shadow-[0_2px_12px_rgba(0,0,0,0.06)]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Left} className="!bg-blue-400 !w-2.5 !h-2.5" />
-      <Handle type="source" position={RFPosition.Right} className="!bg-blue-400 !w-2.5 !h-2.5" />
-      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-blue-400 !w-2.5 !h-2.5" />
-      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-blue-400 !w-2.5 !h-2.5" />
+      <Handle type="target" position={RFPosition.Left} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Right} className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#0071E3] !border-white !w-2 !h-2" />
 
       <div
-        className="px-3 py-1.5 font-bold text-white text-center tracking-wide"
-        style={{ backgroundColor: headerColor }}
+        className={`px-3.5 py-2 font-semibold text-center tracking-tight border-b ${
+          isDark ? 'bg-[#3A3A3C] border-white/10 text-white' : 'bg-[#FBFBFD] border-black/[0.06] text-[#1D1D1F]'
+        }`}
+        style={{ borderTop: `3px solid ${accent}` }}
       >
         {entity.name}
       </div>
-      <div className={`px-3 py-2 space-y-1 ${isDark ? 'bg-slate-900' : 'bg-white'}`}>
+      <div className={`px-3.5 py-2.5 space-y-1.5 ${isDark ? 'bg-[#2C2C2E]' : 'bg-white'}`}>
         {entity.attributes.length === 0 ? (
-          <div className="italic opacity-40 text-[11px]">Aucun attribut</div>
+          <div className="italic text-[#86868B] text-[11px]">Aucun attribut</div>
         ) : (
           entity.attributes.map((a) => {
             const entry = dictMap.get(a.dictionaryId);
             return (
-              <div key={a.dictionaryId} className="flex items-center justify-between gap-3">
-                <span className={`flex items-center gap-1 ${a.isIdentifier ? 'underline font-semibold' : ''}`}>
-                  {a.isIdentifier && <Key className="h-3 w-3 text-amber-400 shrink-0" />}
+              <div key={a.dictionaryId} className="flex items-center justify-between gap-4">
+                <span className={`flex items-center gap-1.5 ${a.isIdentifier ? 'underline font-semibold' : ''}`}>
+                  {a.isIdentifier && <Key className="h-3 w-3 text-amber-500 shrink-0" />}
                   {entry?.code ?? a.dictionaryId}
                 </span>
-                <span className="font-mono text-[10px] opacity-55">
+                <span className="font-mono text-[10px] text-[#86868B]">
                   {entry?.logicalType}
                   {entry?.length ? `(${entry.length})` : ''}
                 </span>
@@ -65,22 +67,26 @@ export function McdAssociationNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`min-w-[130px] rounded-full border-2 px-4 py-2 shadow-md text-center text-xs ${
+      className={`min-w-[130px] rounded-full border px-4 py-2 text-center text-xs transition-shadow ${
         selected
-          ? 'border-emerald-400 ring-2 ring-emerald-500/40'
+          ? 'border-[#0071E3] ring-2 ring-[#0071E3]/25 shadow-md'
           : isDark
-            ? 'border-emerald-600/80 bg-slate-900 text-slate-100'
-            : 'border-emerald-600 bg-emerald-50 text-slate-900'
+            ? 'border-white/15 bg-[#2C2C2E] text-[#F5F5F7] shadow-sm'
+            : 'border-black/[0.12] bg-white text-[#1D1D1F] shadow-[0_2px_10px_rgba(0,0,0,0.05)]'
       }`}
     >
-      <Handle type="target" position={RFPosition.Left} className="!bg-emerald-400 !w-2.5 !h-2.5" />
-      <Handle type="source" position={RFPosition.Right} className="!bg-emerald-400 !w-2.5 !h-2.5" />
-      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-emerald-400 !w-2.5 !h-2.5" />
-      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-emerald-400 !w-2.5 !h-2.5" />
+      <Handle type="target" position={RFPosition.Left} className="!bg-[#86868B] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Right} className="!bg-[#86868B] !border-white !w-2 !h-2" />
+      <Handle type="target" position={RFPosition.Top} id="top" className="!bg-[#86868B] !border-white !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#86868B] !border-white !w-2 !h-2" />
 
-      <div className="font-semibold text-emerald-400">{association.name}</div>
+      <div className="font-semibold tracking-tight">{association.name}</div>
       {association.attributes.length > 0 && (
-        <div className="mt-1 pt-1 border-t border-emerald-500/30 space-y-0.5 text-[10px] opacity-85">
+        <div
+          className={`mt-1 pt-1 border-t space-y-0.5 text-[10px] text-[#6E6E73] ${
+            isDark ? 'border-white/10 text-[#AEAEB2]' : 'border-black/[0.07]'
+          }`}
+        >
           {association.attributes.map((a) => {
             const entry = dictMap.get(a.dictionaryId);
             return <div key={a.dictionaryId}>{entry?.code ?? a.dictionaryId}</div>;
@@ -92,54 +98,65 @@ export function McdAssociationNode({ data, selected }: NodeProps) {
 }
 
 export function McdInheritanceNode({ data, selected }: NodeProps) {
-  const { inheritance } = data as unknown as { inheritance: McdInheritance };
+  const { inheritance, isDark } = data as unknown as { inheritance: McdInheritance; isDark?: boolean };
   const label = inheritance.constraint === 'NONE' ? '∅' : inheritance.constraint;
 
   return (
     <div className={`relative flex flex-col items-center justify-center ${selected ? 'scale-110' : ''}`}>
-      <Handle type="target" position={RFPosition.Top} className="!bg-indigo-400 !w-2 !h-2" />
+      <Handle type="target" position={RFPosition.Top} className="!bg-[#86868B] !border-white !w-2 !h-2" />
       <svg width="46" height="40" viewBox="0 0 46 40">
         <polygon
           points="23,3 43,37 3,37"
-          fill="#312e81"
-          stroke={selected ? '#818cf8' : '#6366f1'}
-          strokeWidth="2.5"
+          fill={isDark ? '#2C2C2E' : '#FFFFFF'}
+          stroke={selected ? '#0071E3' : isDark ? '#636366' : '#86868B'}
+          strokeWidth="1.75"
         />
-        <text x="23" y="31" textAnchor="middle" fill="#e0e7ff" fontSize="11" fontWeight="bold">
+        <text
+          x="23"
+          y="31"
+          textAnchor="middle"
+          fill={isDark ? '#F5F5F7' : '#1D1D1F'}
+          fontSize="11"
+          fontWeight="600"
+        >
           {label}
         </text>
       </svg>
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-indigo-400 !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Bottom} className="!bg-[#86868B] !border-white !w-2 !h-2" />
     </div>
   );
 }
 
 export function McdConstraintNode({ data, selected }: NodeProps) {
-  const { constraint } = data as unknown as { constraint: McdConstraint };
+  const { constraint, isDark } = data as unknown as { constraint: McdConstraint; isDark?: boolean };
   return (
     <div
-      className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-[11px] font-bold shadow ${
+      className={`flex h-10 w-10 items-center justify-center rounded-full border text-[11px] font-semibold shadow-xs ${
         selected
-          ? 'border-amber-300 bg-amber-500/30 text-amber-200 ring-2 ring-amber-400/40'
-          : 'border-amber-500 bg-amber-950/90 text-amber-300'
+          ? 'border-[#0071E3] bg-[#0071E3]/10 text-[#0071E3] ring-2 ring-[#0071E3]/25'
+          : isDark
+            ? 'border-white/20 bg-[#2C2C2E] text-[#F5F5F7]'
+            : 'border-black/15 bg-white text-[#1D1D1F]'
       }`}
       title={constraint.label}
     >
-      <Handle type="target" position={RFPosition.Top} className="!bg-amber-400 !w-2 !h-2" />
+      <Handle type="target" position={RFPosition.Top} className="!bg-[#86868B] !w-2 !h-2" />
       {constraint.type}
-      <Handle type="source" position={RFPosition.Bottom} className="!bg-amber-400 !w-2 !h-2" />
+      <Handle type="source" position={RFPosition.Bottom} className="!bg-[#86868B] !w-2 !h-2" />
     </div>
   );
 }
 
 export function McdNoteNode({ data, selected }: NodeProps) {
-  const { note } = data as unknown as { note: McdNote };
+  const { note, isDark } = data as unknown as { note: McdNote; isDark?: boolean };
   return (
     <div
-      className={`max-w-[240px] rounded-md border px-3 py-2 text-[11px] shadow ${
+      className={`max-w-[240px] rounded-xl border px-3.5 py-2.5 text-[11px] leading-relaxed shadow-[0_2px_8px_rgba(0,0,0,0.04)] ${
         selected
-          ? 'border-yellow-300 bg-yellow-400/20 text-yellow-100'
-          : 'border-yellow-500/40 bg-yellow-500/10 text-yellow-200'
+          ? 'border-[#0071E3] ring-2 ring-[#0071E3]/20'
+          : isDark
+            ? 'border-white/10 bg-[#2C2C2E] text-[#D1D1D6]'
+            : 'border-black/[0.08] bg-[#FFFDF5] text-[#4A4A4F]'
       }`}
     >
       {note.text}

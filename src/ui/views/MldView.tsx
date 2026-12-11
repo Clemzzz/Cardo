@@ -85,18 +85,24 @@ export function MldView() {
         fitView
         colorMode={theme}
       >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color={isDark ? '#3A3A3C' : '#D2D2D7'} />
         <Controls />
         <MiniMap pannable zoomable />
 
         {project.mld.isStale && (
           <Panel position="top-left">
-            <div className="flex items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-xs text-amber-300 shadow">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
+            <div
+              className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs shadow-xs backdrop-blur-md ${
+                isDark
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                  : 'border-amber-500/30 bg-amber-50/95 text-amber-900'
+              }`}
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
               <span>Le MCD a changé depuis la dernière génération.</span>
               <button
                 onClick={syncMldFromMcd}
-                className="rounded bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                className="rounded-md bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-600 cursor-pointer"
               >
                 Resynchroniser
               </button>
@@ -107,15 +113,19 @@ export function MldView() {
         <Panel position="top-right" className="flex items-center gap-2">
           <button
             onClick={handleAutoLayout}
-            className="flex items-center gap-1.5 rounded-md bg-slate-800/90 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700 cursor-pointer shadow"
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition cursor-pointer shadow-xs ${
+              isDark
+                ? 'bg-[#2C2C2E]/90 border-white/12 text-[#F5F5F7] hover:bg-[#3A3A3C]'
+                : 'bg-white/90 border-black/[0.09] text-[#1D1D1F] hover:bg-white'
+            }`}
           >
-            <LayoutDashboard className="h-3.5 w-3.5 text-sky-400" /> Auto-layout
+            <LayoutDashboard className="h-3.5 w-3.5 text-[#0071E3]" /> Auto-layout
           </button>
           <button
             onClick={syncMldFromMcd}
-            className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 cursor-pointer shadow"
+            className="flex items-center gap-1.5 rounded-lg bg-[#0071E3] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0077ED] cursor-pointer shadow-xs transition"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Générer / Synchroniser le MLD
+            <RefreshCw className="h-3.5 w-3.5" /> Synchroniser le MLD
           </button>
         </Panel>
       </ReactFlow>

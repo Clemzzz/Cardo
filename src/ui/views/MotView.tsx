@@ -22,30 +22,42 @@ export function MotView() {
   const phases = [...project.mot.phases].sort((a, b) => a.order - b.order);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden p-4 gap-3">
+    <div className="flex h-full flex-col overflow-hidden p-6 gap-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold">Modèle Organisationnel des Traitements (MOT)</h2>
-          <p className="text-xs opacity-60">
+          <h2 className="text-lg font-semibold tracking-tight">Modèle Organisationnel des Traitements (MOT)</h2>
+          <p className="text-xs text-[#86868B]">
             Répartition chronologique des traitements par poste de travail, mode d'exécution et matrice CRUD.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className={`flex rounded-md border p-0.5 text-xs ${isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-300 bg-white'}`}>
+          <div
+            className={`flex rounded-xl p-1 text-xs ${
+              isDark ? 'bg-white/[0.07]' : 'bg-black/[0.045]'
+            }`}
+          >
             <button
               onClick={() => setSubTab('swimlane')}
-              className={`flex items-center gap-1 rounded px-2.5 py-1 cursor-pointer ${
-                subTab === 'swimlane' ? 'bg-blue-600 text-white' : 'opacity-70 hover:opacity-100'
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium cursor-pointer transition ${
+                subTab === 'swimlane'
+                  ? isDark
+                    ? 'bg-[#3A3A3C] text-white shadow-xs'
+                    : 'bg-white text-[#1D1D1F] shadow-xs'
+                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
               }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" /> Tableau MOT
             </button>
             <button
               onClick={() => setSubTab('crud')}
-              className={`flex items-center gap-1 rounded px-2.5 py-1 cursor-pointer ${
-                subTab === 'crud' ? 'bg-blue-600 text-white' : 'opacity-70 hover:opacity-100'
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium cursor-pointer transition ${
+                subTab === 'crud'
+                  ? isDark
+                    ? 'bg-[#3A3A3C] text-white shadow-xs'
+                    : 'bg-white text-[#1D1D1F] shadow-xs'
+                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
               }`}
             >
               <Grid3X3 className="h-3.5 w-3.5" /> Matrice CRUD
@@ -54,7 +66,7 @@ export function MotView() {
 
           <button
             onClick={() => store.importMctToMot()}
-            className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-lg bg-[#0071E3] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0077ED] shadow-xs cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" /> Importer du MCT
           </button>
@@ -64,8 +76,8 @@ export function MotView() {
       {/* Swimlane view */}
       {subTab === 'swimlane' && (
         <div
-          className={`flex-1 overflow-auto rounded-lg border ${
-            isDark ? 'border-slate-800 bg-slate-900/50' : 'border-slate-200 bg-white'
+          className={`flex-1 overflow-auto rounded-xl border shadow-[0_1px_4px_rgba(0,0,0,0.04)] ${
+            isDark ? 'border-white/10 bg-[#242426]' : 'border-black/[0.08] bg-white'
           }`}
         >
           <table className="w-full border-collapse text-xs">

@@ -239,7 +239,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     canRedo: false,
     activeView: 'mcd',
     selectedItem: null,
-    theme: 'dark',
+    theme: 'light',
 
     setActiveView: (activeView) => set({ activeView }),
     setSelectedItem: (selectedItem) => set({ selectedItem }),

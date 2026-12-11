@@ -25,7 +25,7 @@ export function ExportMenu() {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'projet-merise';
 
-  const bg = theme === 'dark' ? '#020617' : '#f8fafc';
+  const bg = theme === 'dark' ? '#1C1C1E' : '#F5F5F7';
   const canExportCanvas = ['mcd', 'mld', 'mcc', 'mct'].includes(activeView);
 
   const handleCanvasExport = async (format: 'png' | 'svg') => {
@@ -38,7 +38,7 @@ export function ExportMenu() {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500 transition cursor-pointer"
+        className="flex items-center gap-1.5 rounded-lg bg-[#0071E3] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0077ED] transition shadow-xs cursor-pointer"
       >
         <Download className="h-3.5 w-3.5" />
         Exporter
@@ -47,10 +47,10 @@ export function ExportMenu() {
 
       {open && (
         <div
-          className={`absolute right-0 mt-1.5 w-56 rounded-lg border shadow-xl z-50 py-1 text-xs ${
+          className={`absolute right-0 mt-1.5 w-56 rounded-xl border shadow-lg backdrop-blur-xl z-50 py-1.5 text-xs ${
             theme === 'dark'
-              ? 'bg-slate-900 border-slate-700 text-slate-200'
-              : 'bg-white border-slate-200 text-slate-800'
+              ? 'bg-[#2C2C2E]/95 border-white/10 text-[#F5F5F7]'
+              : 'bg-white/95 border-black/[0.08] text-[#1D1D1F]'
           }`}
         >
           <button

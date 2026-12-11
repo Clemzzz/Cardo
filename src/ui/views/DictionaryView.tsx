@@ -44,34 +44,34 @@ export function DictionaryView() {
     );
   });
 
-  const cellInput = `w-full bg-transparent px-1.5 py-1 text-xs rounded focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-    isDark ? 'text-slate-100 hover:bg-slate-800' : 'text-slate-900 hover:bg-slate-100'
+  const cellInput = `w-full bg-transparent px-1.5 py-1 text-xs rounded-md focus:outline-none focus:ring-2 focus:ring-[#0071E3]/30 ${
+    isDark ? 'text-[#F5F5F7] hover:bg-white/5' : 'text-[#1D1D1F] hover:bg-black/[0.03]'
   }`;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden p-4 gap-3">
+    <div className="flex h-full flex-col overflow-hidden p-6 gap-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold">Dictionnaire des données</h2>
-          <p className="text-xs opacity-60">
+          <h2 className="text-lg font-semibold tracking-tight">Dictionnaire des données</h2>
+          <p className="text-xs text-[#86868B]">
             Référentiel centralisé des propriétés partagées entre le MCD, le MLD et le MPD.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <div className="relative">
-            <Search className="h-3.5 w-3.5 absolute left-2.5 top-2 opacity-50" />
+            <Search className="h-3.5 w-3.5 absolute left-2.5 top-2 text-[#86868B]" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filtrer..."
-              className={`rounded-md border pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-                isDark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-300'
+              placeholder="Rechercher..."
+              className={`rounded-lg border pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#0071E3]/30 ${
+                isDark ? 'bg-[#2C2C2E] border-white/10' : 'bg-white border-black/[0.1]'
               }`}
             />
           </div>
           <button
             onClick={() => addDictionaryEntry()}
-            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-lg bg-[#0071E3] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0077ED] shadow-xs cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" /> Nouvel attribut
           </button>
@@ -79,14 +79,14 @@ export function DictionaryView() {
       </div>
 
       <div
-        className={`flex-1 overflow-auto rounded-lg border ${
-          isDark ? 'border-slate-800 bg-slate-900/50' : 'border-slate-200 bg-white'
+        className={`flex-1 overflow-auto rounded-xl border shadow-[0_1px_4px_rgba(0,0,0,0.04)] ${
+          isDark ? 'border-white/10 bg-[#242426]' : 'border-black/[0.08] bg-white'
         }`}
       >
         <table className="w-full border-collapse text-left text-xs">
           <thead
             className={`sticky top-0 z-10 border-b ${
-              isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'
+              isDark ? 'bg-[#2C2C2E] border-white/10 text-[#AEAEB2]' : 'bg-[#FBFBFD] border-black/[0.07] text-[#6E6E73]'
             }`}
           >
             <tr>
@@ -129,7 +129,7 @@ export function DictionaryView() {
                       }
                     >
                       {LOGICAL_TYPES.map((t) => (
-                        <option key={t} value={t} className="bg-slate-900 text-slate-100">
+                        <option key={t} value={t} className={isDark ? 'bg-[#242426] text-[#F5F5F7]' : 'bg-white text-[#1D1D1F]'}>
                           {t}
                         </option>
                       ))}

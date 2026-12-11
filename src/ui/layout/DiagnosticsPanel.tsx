@@ -44,38 +44,40 @@ export function DiagnosticsPanel() {
 
   return (
     <div
-      className={`shrink-0 border-t ${
-        isDark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
+      className={`shrink-0 border-t backdrop-blur-xl ${
+        isDark
+          ? 'bg-[#2C2C2E]/90 border-white/10 text-[#F5F5F7]'
+          : 'bg-white/90 border-black/[0.08] text-[#1D1D1F]'
       }`}
     >
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between px-3 py-1.5 text-xs hover:bg-slate-500/10 cursor-pointer"
+        className="flex w-full items-center justify-between px-4 py-1.5 text-xs hover:bg-black/[0.03] cursor-pointer"
       >
         <div className="flex items-center gap-3">
           <span className="font-semibold">Cohérence Merise</span>
           {errorCount === 0 && warnCount === 0 ? (
-            <span className="flex items-center gap-1 text-emerald-400">
+            <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-3.5 w-3.5" /> Aucun problème détecté
             </span>
           ) : (
             <>
-              <span className="flex items-center gap-1 text-rose-400">
+              <span className="flex items-center gap-1 text-rose-600">
                 <AlertCircle className="h-3.5 w-3.5" /> {errorCount} erreur{errorCount > 1 ? 's' : ''}
               </span>
-              <span className="flex items-center gap-1 text-amber-400">
+              <span className="flex items-center gap-1 text-amber-600">
                 <AlertTriangle className="h-3.5 w-3.5" /> {warnCount} avertissement{warnCount > 1 ? 's' : ''}
               </span>
             </>
           )}
         </div>
-        {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+        {expanded ? <ChevronDown className="h-3.5 w-3.5 opacity-60" /> : <ChevronUp className="h-3.5 w-3.5 opacity-60" />}
       </button>
 
       {expanded && (
         <div
           className={`max-h-40 overflow-y-auto border-t divide-y text-xs ${
-            isDark ? 'border-slate-800 divide-slate-800/80' : 'border-slate-200 divide-slate-100'
+            isDark ? 'border-white/10 divide-white/5' : 'border-black/[0.06] divide-black/[0.05]'
           }`}
         >
           {diagnostics.length === 0 ? (

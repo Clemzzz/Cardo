@@ -68,7 +68,7 @@ export default function App() {
     <StudioErrorBoundary>
       <div
         className={`flex h-screen w-screen flex-col overflow-hidden ${
-          isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'
+          isDark ? 'bg-[#1C1C1E] text-[#F5F5F7]' : 'bg-[#F5F5F7] text-[#1D1D1F]'
         }`}
       >
         <TopBar onOpenSqlImport={() => setSqlImportOpen(true)} />

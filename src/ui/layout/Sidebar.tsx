@@ -24,30 +24,34 @@ export function Sidebar() {
   } = useProjectStore();
 
   const isDark = theme === 'dark';
-  const btnCls = `flex items-center gap-1.5 w-full rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+  const btnCls = `flex items-center gap-2 w-full rounded-lg px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
     isDark
-      ? 'bg-slate-800 hover:bg-slate-700 text-slate-100'
-      : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+      ? 'bg-white/[0.06] hover:bg-white/[0.11] text-[#F5F5F7]'
+      : 'bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] border border-black/[0.07] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
   }`;
 
   const itemCls = (active: boolean) =>
-    `flex items-center justify-between w-full rounded px-2 py-1 text-xs truncate cursor-pointer text-left ${
+    `flex items-center justify-between w-full rounded-lg px-2.5 py-1.5 text-xs truncate cursor-pointer text-left transition ${
       active
-        ? 'bg-blue-600/20 text-blue-400 font-medium'
+        ? isDark
+          ? 'bg-[#0071E3]/25 text-[#5AC8FA] font-medium'
+          : 'bg-[#0071E3]/10 text-[#0071E3] font-medium'
         : isDark
-          ? 'text-slate-300 hover:bg-slate-800/80'
-          : 'text-slate-700 hover:bg-slate-100'
+          ? 'text-[#D1D1D6] hover:bg-white/[0.06]'
+          : 'text-[#3A3A3C] hover:bg-black/[0.04]'
     }`;
 
   return (
     <aside
       className={`w-56 shrink-0 border-r flex flex-col overflow-hidden ${
-        isDark ? 'bg-slate-900/90 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'
+        isDark
+          ? 'bg-[#242426] border-white/10 text-[#F5F5F7]'
+          : 'bg-[#FBFBFD] border-black/[0.08] text-[#1D1D1F]'
       }`}
     >
       {/* Palette */}
-      <div className={`p-2.5 border-b space-y-1.5 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-        <div className="text-[10px] font-semibold uppercase tracking-wider opacity-60 px-1">
+      <div className={`p-3 border-b space-y-1.5 ${isDark ? 'border-white/10' : 'border-black/[0.07]'}`}>
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-[#86868B] px-1">
           Palette — {activeView.toUpperCase()}
         </div>
 

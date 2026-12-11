@@ -13,11 +13,13 @@ export function Inspector() {
   const [newAttrType, setNewAttrType] = useState<LogicalType>('VARCHAR');
   const [newIndexName, setNewIndexName] = useState('');
 
-  const inputCls = `w-full rounded border px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-    isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'
+  const inputCls = `w-full rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#0071E3]/30 ${
+    isDark
+      ? 'bg-[#1C1C1E] border-white/10 text-[#F5F5F7]'
+      : 'bg-white border-black/[0.12] text-[#1D1D1F]'
   }`;
 
-  const labelCls = 'block text-[10px] font-semibold uppercase tracking-wider opacity-60 mb-1';
+  const labelCls = 'block text-[10px] font-semibold uppercase tracking-wider text-[#86868B] mb-1';
 
   const renderContent = () => {
     if (!selectedItem) {
@@ -743,11 +745,17 @@ export function Inspector() {
   return (
     <aside
       className={`w-72 shrink-0 border-l overflow-y-auto ${
-        isDark ? 'bg-slate-900/90 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800'
+        isDark
+          ? 'bg-[#242426] border-white/10 text-[#F5F5F7]'
+          : 'bg-[#FBFBFD] border-black/[0.08] text-[#1D1D1F]'
       }`}
     >
-      <div className={`px-3 py-2 border-b text-[10px] font-semibold uppercase tracking-wider opacity-60 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-        Inspecteur de propriétés
+      <div
+        className={`px-3.5 py-2.5 border-b text-[10px] font-semibold uppercase tracking-wider text-[#86868B] ${
+          isDark ? 'border-white/10' : 'border-black/[0.07]'
+        }`}
+      >
+        Inspecteur
       </div>
       {renderContent()}
     </aside>
