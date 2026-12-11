@@ -171,17 +171,20 @@ export default function LandingPage() {
             : 'bg-white/90 border-[#E2E8F0]'
         }`}
       >
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="grid h-14 w-full grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 sm:px-6">
           <a
             href="/"
             onClick={(e) => handleSpaNavigation(e, '/')}
-            className={`flex items-center gap-2.5 rounded-lg py-1 font-semibold tracking-tight text-[15px] shrink-0 ${focusRing}`}
+            className={`col-start-1 justify-self-start flex items-center gap-2.5 rounded-lg py-1 font-semibold tracking-tight text-[15px] shrink-0 ${focusRing}`}
           >
             <img src="/logo.png" alt="Logo Cardo" className="h-7 w-7 object-contain shrink-0" />
             <span>Cardo</span>
           </a>
 
-          <nav aria-label="Navigation principale" className="hidden md:flex items-center gap-6">
+          <nav
+            aria-label="Navigation principale"
+            className="col-start-2 justify-self-center hidden md:flex items-center gap-6"
+          >
             <a
               href="#fonctionnalites"
               className={`text-[13px] font-medium transition rounded-md px-1 py-0.5 ${
@@ -204,7 +207,7 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="col-start-3 justify-self-end flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
@@ -228,20 +231,7 @@ export default function LandingPage() {
 
       <main id="contenu-principal" className="flex-1">
         {/* Hero Section */}
-        <section className="mx-auto max-w-4xl px-4 sm:px-6 pt-14 sm:pt-20 pb-10 sm:pb-14 text-center">
-          <div className="flex justify-center mb-5">
-            <span
-              className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium ${
-                isDark
-                  ? 'bg-[#18181B] border-[#27272A] text-[#CBD5E1]'
-                  : 'bg-white border-[#E2E8F0] text-[#334155]'
-              }`}
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" aria-hidden="true" />
-              Gratuit • Sans inscription
-            </span>
-          </div>
-
+        <section className="mx-auto max-w-4xl px-4 sm:px-6 pt-16 sm:pt-24 pb-10 sm:pb-14 text-center">
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight leading-[1.12] max-w-3xl mx-auto">
             Modélise tes bases de données, sans prise de tête
           </h1>
