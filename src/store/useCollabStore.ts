@@ -95,11 +95,18 @@ export function extractRoomId(input: string): string {
 }
 
 // Runtime session references (kept outside Zustand state to avoid serialization/re-render issues)
+const REMOTE_UPDATE_THROTTLE_MS = 50;
+const AWARENESS_FLUSH_INTERVAL_MS = 33;
+
 let activeSocket: WebSocket | null = null;
 let activeDoc: Y.Doc | null = null;
 let projectUnsub: (() => void) | null = null;
 let pingTimer: number | null = null;
 let reconnectTimer: number | null = null;
+let remoteSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let lastRemoteSyncAt = 0;
+let awarenessFlushTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingAwarenessUpdates = new Map<string, PeerAwareness>();
 let isApplyingRemote = false;
 let shouldReconnect = false;
 let lastCursorSentAt = 0;
@@ -114,6 +121,15 @@ function cleanupRuntime(keepReconnect = false) {
     window.clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+  if (remoteSyncTimer !== null) {
+    clearTimeout(remoteSyncTimer);
+    remoteSyncTimer = null;
+  }
+  if (awarenessFlushTimer !== null) {
+    clearTimeout(awarenessFlushTimer);
+    awarenessFlushTimer = null;
+  }
+  pendingAwarenessUpdates.clear();
   if (projectUnsub) {
     projectUnsub();
     projectUnsub = null;
@@ -247,7 +263,7 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
           if (remoteProj) {
             isApplyingRemote = true;
             try {
-              useProjectStore.getState().applyRemoteProject(remoteProj);
+              useProjectStore.getState().applyRemoteProject(remoteProj, { skipClone: true });
             } finally {
               isApplyingRemote = false;
             }
@@ -313,18 +329,48 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
         return;
       }
 
+      if (msg.type === 'error') {
+        cleanupRuntime(false);
+        set({
+          status: 'disconnected',
+          peers: [],
+          clientId: null,
+          isHost: false,
+          hostClientId: null,
+          error:
+            typeof msg.reason === 'string' && msg.reason
+              ? msg.reason
+              : 'Impossible de rejoindre cette session collaborative.',
+        });
+        return;
+      }
+
       if (msg.type === 'update' && typeof msg.update === 'string') {
         try {
           const bytes = base64ToUint8(msg.update);
           Y.applyUpdate(doc, bytes, 'remote');
-          const remoteProj = readProjectFromYDoc(doc);
-          if (remoteProj) {
-            isApplyingRemote = true;
-            try {
-              useProjectStore.getState().applyRemoteProject(remoteProj);
-            } finally {
-              isApplyingRemote = false;
+          const flushRemoteDoc = () => {
+            if (remoteSyncTimer !== null) {
+              clearTimeout(remoteSyncTimer);
+              remoteSyncTimer = null;
             }
+            if (doc !== activeDoc) return;
+            lastRemoteSyncAt = Date.now();
+            const remoteProj = readProjectFromYDoc(doc);
+            if (remoteProj) {
+              isApplyingRemote = true;
+              try {
+                useProjectStore.getState().applyRemoteProject(remoteProj, { skipClone: true });
+              } finally {
+                isApplyingRemote = false;
+              }
+            }
+          };
+          const elapsed = Date.now() - lastRemoteSyncAt;
+          if (elapsed >= REMOTE_UPDATE_THROTTLE_MS && remoteSyncTimer === null) {
+            flushRemoteDoc();
+          } else if (remoteSyncTimer === null) {
+            remoteSyncTimer = setTimeout(flushRemoteDoc, Math.max(10, REMOTE_UPDATE_THROTTLE_MS - elapsed));
           }
         } catch {
           // Ignore invalid update
@@ -333,14 +379,29 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
       }
 
       if (msg.type === 'awareness' && msg.clientId && msg.state) {
-        set((s) => {
-          const others = s.peers.filter((p) => p.clientId !== msg.clientId);
-          return { peers: [...others, { clientId: msg.clientId, state: msg.state }] };
-        });
+        pendingAwarenessUpdates.set(msg.clientId, msg.state);
+        if (awarenessFlushTimer === null) {
+          awarenessFlushTimer = setTimeout(() => {
+            awarenessFlushTimer = null;
+            if (pendingAwarenessUpdates.size === 0) return;
+            const batch = new Map(pendingAwarenessUpdates);
+            pendingAwarenessUpdates.clear();
+            set((s) => {
+              const peerMap = new Map(s.peers.map((p) => [p.clientId, p.state]));
+              for (const [cid, st] of batch.entries()) {
+                peerMap.set(cid, st);
+              }
+              return {
+                peers: Array.from(peerMap.entries()).map(([clientId, state]) => ({ clientId, state })),
+              };
+            });
+          }, AWARENESS_FLUSH_INTERVAL_MS);
+        }
         return;
       }
 
       if (msg.type === 'peer-left' && msg.clientId) {
+        pendingAwarenessUpdates.delete(msg.clientId);
         set((s) => ({
           peers: s.peers.filter((p) => p.clientId !== msg.clientId),
         }));
@@ -354,12 +415,13 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
       });
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (pingTimer !== null) {
         window.clearInterval(pingTimer);
         pingTimer = null;
       }
-      if (!shouldReconnect) {
+      if (!shouldReconnect || event.code === 4001 || event.code === 4002 || event.code === 4003) {
+        shouldReconnect = false;
         set({ status: 'disconnected', peers: [], clientId: null });
         return;
       }
@@ -425,6 +487,7 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
     },
 
     leaveRoom: () => {
+      useProjectStore.getState().flushRemotePersistence();
       cleanupRuntime(false);
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);

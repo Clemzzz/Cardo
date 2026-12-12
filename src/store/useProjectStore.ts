@@ -68,6 +68,65 @@ export interface SelectedItem {
 }
 
 const MAX_HISTORY = 50;
+const REMOTE_SAVE_DEBOUNCE_MS = 1500;
+const REMOTE_SAVE_MAX_WAIT_MS = 5000;
+
+let pendingRemotePersistProject: MeriseProject | null = null;
+let remotePersistTimer: ReturnType<typeof setTimeout> | null = null;
+let firstRemotePersistDirtyAt: number | null = null;
+let remotePersistUnloadBound = false;
+
+function cancelPendingRemotePersist(): void {
+  if (remotePersistTimer !== null) {
+    clearTimeout(remotePersistTimer);
+    remotePersistTimer = null;
+  }
+  pendingRemotePersistProject = null;
+  firstRemotePersistDirtyAt = null;
+}
+
+function flushPendingRemotePersist(): void {
+  if (remotePersistTimer !== null) {
+    clearTimeout(remotePersistTimer);
+    remotePersistTimer = null;
+  }
+  const toSave = pendingRemotePersistProject;
+  pendingRemotePersistProject = null;
+  firstRemotePersistDirtyAt = null;
+  if (toSave) {
+    saveProjectToLibrary(toSave);
+  }
+}
+
+function ensureRemotePersistUnloadHook(): void {
+  if (remotePersistUnloadBound || typeof window === 'undefined') return;
+  remotePersistUnloadBound = true;
+  window.addEventListener('pagehide', flushPendingRemotePersist);
+  window.addEventListener('beforeunload', flushPendingRemotePersist);
+}
+
+function scheduleRemotePersist(project: MeriseProject): void {
+  ensureRemotePersistUnloadHook();
+  pendingRemotePersistProject = project;
+  const now = Date.now();
+  if (firstRemotePersistDirtyAt === null) {
+    firstRemotePersistDirtyAt = now;
+  }
+
+  if (now - firstRemotePersistDirtyAt >= REMOTE_SAVE_MAX_WAIT_MS) {
+    flushPendingRemotePersist();
+    return;
+  }
+
+  if (remotePersistTimer !== null) {
+    clearTimeout(remotePersistTimer);
+  }
+  const remainingMaxWait = Math.max(50, REMOTE_SAVE_MAX_WAIT_MS - (now - firstRemotePersistDirtyAt));
+  const delay = Math.min(REMOTE_SAVE_DEBOUNCE_MS, remainingMaxWait);
+  remotePersistTimer = setTimeout(() => {
+    flushPendingRemotePersist();
+  }, delay);
+}
 
 function createSampleProjectCopy(): MeriseProject {
   const sample = createSampleProject();
@@ -144,7 +203,8 @@ interface ProjectStoreState {
   updateMetadata: (patch: Partial<MeriseProject['metadata']>) => void;
   loadProject: (project: MeriseProject) => void;
   openSavedProject: (id: string) => boolean;
-  applyRemoteProject: (project: MeriseProject) => void;
+  applyRemoteProject: (project: MeriseProject, options?: { skipClone?: boolean }) => void;
+  flushRemotePersistence: () => void;
   resetToSample: () => void;
   resetToEmpty: () => void;
 
@@ -250,6 +310,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     if (markMldStale) {
       next.mld.isStale = true;
     }
+    cancelPendingRemotePersist();
     saveProjectToLibrary(next);
 
     if (recordHistory) {
@@ -498,6 +559,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       }),
 
     loadProject: (project) => {
+      cancelPendingRemotePersist();
       const copy = cloneProject(project);
       if (!copy.metadata.id || copy.metadata.id === 'proj_gestion_commandes') {
         copy.metadata.id = createId('proj');
@@ -516,6 +578,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     openSavedProject: (id) => {
+      cancelPendingRemotePersist();
       const loaded = loadSavedProject(id);
       if (!loaded) return false;
       setActiveProjectId(loaded.metadata.id);
@@ -531,13 +594,18 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       return true;
     },
 
-    applyRemoteProject: (project) => {
-      const copy = cloneProject(project);
-      saveProjectToLibrary(copy);
-      set({ project: copy, isPersisted: true });
+    applyRemoteProject: (project, options) => {
+      const next = options?.skipClone ? project : cloneProject(project);
+      scheduleRemotePersist(next);
+      set({ project: next, isPersisted: true });
+    },
+
+    flushRemotePersistence: () => {
+      flushPendingRemotePersist();
     },
 
     resetToSample: () => {
+      cancelPendingRemotePersist();
       const sample = createSampleProjectCopy();
       set({
         project: sample,
@@ -551,6 +619,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     resetToEmpty: () => {
+      cancelPendingRemotePersist();
       const empty = createEmptyProject();
       set({
         project: empty,

@@ -100,7 +100,7 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
         <input
           value={project.metadata.name}
           onChange={(e) => updateMetadata({ name: e.target.value })}
-          className={`w-28 xl:w-40 truncate rounded-lg px-2 py-1 text-[14px] xl:text-[15px] font-semibold tracking-tight bg-transparent transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 ${
+          className={`w-24 lg:w-28 xl:w-36 truncate rounded-lg px-2 py-1 text-[14px] xl:text-[15px] font-semibold tracking-tight bg-transparent transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 ${
             isDark ? 'hover:bg-white/5 text-[#F8FAFC]' : 'hover:bg-[#F8FAFC] text-[#0F172A]'
           }`}
           title="Nom du projet"
@@ -118,7 +118,7 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden md:inline">Mes projets</span>
+            <span className="hidden 2xl:inline">Mes projets</span>
           </a>
         )}
 
@@ -147,10 +147,10 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
         </div>
       </div>
 
-      {/* Center: Clean Segmented View Switcher */}
-      <nav className="flex flex-1 min-w-0 items-center justify-center overflow-x-auto">
+      {/* Center: Clean Segmented View Switcher (mx-auto avoids left clipping when scrolling) */}
+      <nav className="flex flex-1 min-w-0 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div
-          className={`inline-flex items-center gap-0.5 rounded-lg p-1 ${
+          className={`mx-auto inline-flex items-center gap-0.5 rounded-lg p-1 shrink-0 ${
             isDark ? 'bg-[#27272A]' : 'bg-[#F1F5F9]'
           }`}
         >
@@ -161,7 +161,7 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
               <button
                 key={tab.id}
                 onClick={() => setActiveView(tab.id)}
-                className={`relative flex items-center gap-1.5 rounded-md px-2 xl:px-3 py-1 text-[12.5px] xl:text-[13px] transition cursor-pointer shrink-0 ${
+                className={`relative flex items-center gap-1.5 rounded-md px-2 xl:px-2.5 py-1 text-[12px] xl:text-[13px] transition cursor-pointer shrink-0 ${
                   active
                     ? isDark
                       ? 'bg-[#18181B] text-[#60A5FA] font-semibold shadow-xs'
@@ -187,8 +187,8 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
       {/* Right: Undo/Redo, Presence, Theme, Partager, Exporter */}
       <div className="flex items-center gap-1.5 shrink-0">
         {roomId && peers.length > 0 && (
-          <div className="flex items-center -space-x-1.5 mr-1" title={`${peers.length + 1} participants connectés`}>
-            {peers.slice(0, 4).map((p) => (
+          <div className="flex items-center -space-x-1.5 mr-0.5" title={`${peers.length + 1} participants connectés`}>
+            {peers.slice(0, 3).map((p) => (
               <span
                 key={p.clientId}
                 className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2 ring-white dark:ring-[#18181B]"
@@ -198,9 +198,9 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
                 {(p.state.name[0] || '?').toUpperCase()}
               </span>
             ))}
-            {peers.length > 4 && (
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#E2E8F0] text-[10px] font-semibold text-[#475569] ring-2 ring-white">
-                +{peers.length - 4}
+            {peers.length > 3 && (
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#E2E8F0] text-[10px] font-semibold text-[#475569] ring-2 ring-white dark:bg-[#3F3F46] dark:text-[#E2E8F0] dark:ring-[#18181B]">
+                +{peers.length - 3}
               </span>
             )}
           </div>
