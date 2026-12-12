@@ -19,13 +19,7 @@ export default function App() {
   }, [shouldRedirectStart]);
 
   useEffect(() => {
-    if (route === 'editor') {
-      document.title = 'Cardo — Éditeur Merise (MCD, MLD, SQL)';
-    } else if (route === 'start') {
-      document.title = 'Cardo — Démarrer un projet Merise';
-    } else {
-      document.title = 'Cardo — Modélise tes bases de données Merise (MCD, MLD, SQL)';
-    }
+    document.title = 'Cardo';
   }, [route]);
 
   const fallback = (
