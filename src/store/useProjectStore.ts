@@ -167,6 +167,7 @@ interface ProjectStoreState {
   updateMcdAssociation: (id: string, patch: Partial<McdAssociation>) => void;
   deleteMcdAssociation: (id: string) => void;
   addAttributeToMcdAssociation: (assocId: string, dictionaryId: string) => void;
+  quickAddAttributeToMcdAssociation: (assocId: string, code: string, logicalType: LogicalType) => void;
   removeAttributeFromMcdAssociation: (assocId: string, dictionaryId: string) => void;
 
   addMcdLink: (entityId: string, associationId: string, entityHandle?: string, associationHandle?: string) => string;
@@ -784,6 +785,32 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           const assoc = d.mcd.associations.find((a) => a.id === assocId);
           if (assoc && !assoc.attributes.some((a) => a.dictionaryId === dictionaryId)) {
             assoc.attributes.push({ dictionaryId, isIdentifier: false });
+          }
+        },
+        { markMldStale: true }
+      ),
+
+    quickAddAttributeToMcdAssociation: (assocId, code, logicalType) =>
+      commit(
+        (d) => {
+          const assoc = d.mcd.associations.find((a) => a.id === assocId);
+          if (!assoc) return;
+          const cleanCode = toCode(code);
+          let dict = d.dictionary.find((e) => e.code === cleanCode);
+          if (!dict) {
+            dict = {
+              id: createId('dict'),
+              code: cleanCode,
+              label: code,
+              logicalType,
+              length: logicalType === 'VARCHAR' ? 100 : logicalType === 'DECIMAL' ? 10 : undefined,
+              precision: logicalType === 'DECIMAL' ? 2 : undefined,
+              nullable: true,
+            };
+            d.dictionary.push(dict);
+          }
+          if (!assoc.attributes.some((a) => a.dictionaryId === dict!.id)) {
+            assoc.attributes.push({ dictionaryId: dict.id, isIdentifier: false });
           }
         },
         { markMldStale: true }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Trash2, KeyRound, Plus, Copy } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { LOGICAL_TYPES, type FkAction, type InheritanceConstraint, type InheritanceMappingStrategy, type LogicalType, type McdConstraintType, type MotExecutionMode } from '../../core/types';
@@ -13,6 +13,11 @@ export function Inspector() {
   const [newAttrType, setNewAttrType] = useState<LogicalType>('VARCHAR');
   const [showQuickAddAttr, setShowQuickAddAttr] = useState(false);
   const [newIndexName, setNewIndexName] = useState('');
+
+  useEffect(() => {
+    setShowQuickAddAttr(false);
+    setNewAttrCode('');
+  }, [selectedItem?.id, selectedItem?.kind]);
 
   const inputCls = `w-full rounded-lg border px-3 py-2 text-[13px] transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] ${
     isDark
@@ -257,48 +262,170 @@ export function Inspector() {
       const assoc = project.mcd.associations.find((a) => a.id === selectedItem.id);
       if (!assoc) return null;
       const dictMap = new Map(project.dictionary.map((d) => [d.id, d]));
+      const attachedIds = new Set(assoc.attributes.map((a) => a.dictionaryId));
+      const availableDictEntries = project.dictionary.filter((d) => !attachedIds.has(d.id));
+
+      const handleQuickAddAssoc = () => {
+        if (!newAttrCode.trim()) return;
+        store.quickAddAttributeToMcdAssociation(assoc.id, newAttrCode.trim(), newAttrType);
+        setNewAttrCode('');
+        setShowQuickAddAttr(false);
+      };
 
       return (
-        <div className="p-3 space-y-3 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-emerald-400">Association MCD</span>
-            <button onClick={() => store.deleteMcdAssociation(assoc.id)} className="p-1 text-rose-400 hover:bg-rose-500/15 rounded cursor-pointer">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
+        <div className="p-4 space-y-5 text-[13px]">
           <div>
-            <label className={labelCls}>Nom</label>
-            <input className={inputCls} value={assoc.name} onChange={(e) => store.updateMcdAssociation(assoc.id, { name: e.target.value })} />
+            <div className="flex items-center justify-between mb-1.5">
+              <label className={`text-[13px] font-semibold ${isDark ? 'text-[#E2E8F0]' : 'text-[#0F172A]'}`}>Nom</label>
+              <button
+                onClick={() => store.deleteMcdAssociation(assoc.id)}
+                className="p-1 text-[#94A3B8] hover:text-rose-500 hover:bg-rose-500/10 rounded-md cursor-pointer transition"
+                title="Supprimer l'association"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <input
+              className={inputCls}
+              value={assoc.name}
+              onChange={(e) => store.updateMcdAssociation(assoc.id, { name: e.target.value })}
+            />
           </div>
-          <div>
-            <label className={labelCls}>Code technique</label>
-            <input className={inputCls} value={assoc.code} onChange={(e) => store.updateMcdAssociation(assoc.id, { code: e.target.value })} />
-          </div>
-          <div className="space-y-1.5 pt-2 border-t border-slate-700/40">
-            <label className={labelCls}>Attributs portés ({assoc.attributes.length})</label>
-            {assoc.attributes.map((a) => {
-              const entry = dictMap.get(a.dictionaryId);
-              return (
-                <div key={a.dictionaryId} className="flex items-center justify-between rounded px-2 py-1 bg-slate-500/10">
-                  <span>{entry?.code ?? a.dictionaryId}</span>
-                  <button onClick={() => store.removeAttributeFromMcdAssociation(assoc.id, a.dictionaryId)} className="text-rose-400 cursor-pointer">
-                    <Trash2 className="h-3 w-3" />
+
+          <div className="space-y-2.5">
+            <label className={labelCls}>Attributs portés</label>
+            {assoc.attributes.length === 0 ? (
+              <p className={`text-xs ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                Aucun attribut porté pour le moment.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {assoc.attributes.map((a) => {
+                  const entry = dictMap.get(a.dictionaryId);
+                  return (
+                    <div key={a.dictionaryId} className="group flex items-center gap-1.5">
+                      <div
+                        className={`flex flex-1 min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 ${
+                          isDark
+                            ? 'bg-[#0F1117] border-[#3F3F46] text-[#F1F5F9]'
+                            : 'bg-white border-[#CBD5E1] text-[#1E293B]'
+                        }`}
+                      >
+                        <span className="truncate text-[13px]">{entry?.code ?? a.dictionaryId}</span>
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                            isDark ? 'bg-[#27272A] text-[#CBD5E1]' : 'bg-[#F1F5F9] text-[#475569]'
+                          }`}
+                        >
+                          {entry?.logicalType ?? 'TEXT'}
+                        </span>
+                      </div>
+
+                      <button
+                        onClick={() => store.removeAttributeFromMcdAssociation(assoc.id, a.dictionaryId)}
+                        title="Retirer l'attribut"
+                        className="p-1 rounded-md text-[#94A3B8] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-rose-500 cursor-pointer transition shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {showQuickAddAttr && (
+              <div
+                className={`p-2.5 rounded-lg border space-y-2 ${
+                  isDark ? 'bg-[#0F1117] border-[#27272A]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
+                }`}
+              >
+                <div className="flex gap-1.5">
+                  <input
+                    autoFocus
+                    placeholder="ex. quantite"
+                    className={inputCls}
+                    value={newAttrCode}
+                    onChange={(e) => setNewAttrCode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleQuickAddAssoc();
+                      if (e.key === 'Escape') setShowQuickAddAttr(false);
+                    }}
+                  />
+                  <select
+                    className={`${inputCls} !w-28 shrink-0`}
+                    value={newAttrType}
+                    onChange={(e) => setNewAttrType(e.target.value as LogicalType)}
+                  >
+                    {LOGICAL_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    onClick={() => setShowQuickAddAttr(false)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                      isDark ? 'text-[#94A3B8] hover:bg-white/5' : 'text-[#64748B] hover:bg-[#E2E8F0]/60'
+                    }`}
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    onClick={handleQuickAddAssoc}
+                    className="rounded-md bg-[#2563EB] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1D4ED8] cursor-pointer"
+                  >
+                    Valider
                   </button>
                 </div>
-              );
-            })}
-            <select
-              className={inputCls}
-              value=""
-              onChange={(e) => {
-                if (e.target.value) store.addAttributeToMcdAssociation(assoc.id, e.target.value);
+              </div>
+            )}
+
+            <button
+              onClick={() => {
+                if (showQuickAddAttr && newAttrCode.trim()) {
+                  handleQuickAddAssoc();
+                } else {
+                  setShowQuickAddAttr(true);
+                }
               }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] transition shadow-xs cursor-pointer"
             >
-              <option value="">+ Lier un attribut du dictionnaire...</option>
-              {project.dictionary.map((d) => (
-                <option key={d.id} value={d.id}>{d.code} ({d.logicalType})</option>
-              ))}
-            </select>
+              <Plus className="h-4 w-4" />
+              <span>Ajouter un attribut</span>
+            </button>
+
+            {availableDictEntries.length > 0 && (
+              <select
+                className={`${inputCls} text-xs`}
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) store.addAttributeToMcdAssociation(assoc.id, e.target.value);
+                }}
+              >
+                <option value="">Ou lier depuis le dictionnaire…</option>
+                {availableDictEntries.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.code} ({d.logicalType})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className={`pt-4 border-t space-y-3 ${isDark ? 'border-[#27272A]' : 'border-[#F1F5F9]'}`}>
+            <div>
+              <label className={`block text-xs font-medium mb-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                Code technique
+              </label>
+              <input
+                className={inputCls}
+                value={assoc.code}
+                onChange={(e) => store.updateMcdAssociation(assoc.id, { code: e.target.value })}
+              />
+            </div>
           </div>
         </div>
       );

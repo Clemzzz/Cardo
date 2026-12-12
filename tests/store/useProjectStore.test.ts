@@ -100,4 +100,22 @@ describe('useProjectStore & reportExporter', () => {
     expect(useProjectStore.getState().selectedItem).toBeNull();
     expect(useProjectStore.getState().project.mcd.entities.some((e) => e.id === dupSel!.id)).toBe(false);
   });
+
+  it('supports quickAddAttributeToMcdAssociation with automatic dictionary creation and deduplication', () => {
+    const store = useProjectStore.getState();
+    const assocId = store.addMcdAssociation('Evaluer');
+
+    store.quickAddAttributeToMcdAssociation(assocId, 'Note finale', 'INT');
+    store.quickAddAttributeToMcdAssociation(assocId, 'note_finale', 'INT');
+
+    const state = useProjectStore.getState();
+    const assoc = state.project.mcd.associations.find((a) => a.id === assocId);
+    const dictEntry = state.project.dictionary.find((d) => d.code === 'note_finale');
+
+    expect(dictEntry).toBeDefined();
+    expect(dictEntry?.logicalType).toBe('INT');
+    expect(assoc?.attributes).toHaveLength(1);
+    expect(assoc?.attributes[0].dictionaryId).toBe(dictEntry?.id);
+    expect(state.project.mld.isStale).toBe(true);
+  });
 });
