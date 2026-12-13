@@ -1,12 +1,11 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 
-export type AppRoute = 'home' | 'start' | 'editor';
+export type AppRoute = 'start' | 'editor';
 
 export function resolveRoute(pathname: string): AppRoute {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   if (normalized === '/editor') return 'editor';
-  if (normalized === '/start') return 'start';
-  return 'home';
+  return 'start';
 }
 
 export function navigate(to: string, options?: { replace?: boolean }): void {
@@ -46,11 +45,11 @@ export function handleSpaNavigation(e: MouseEvent<HTMLAnchorElement>, to: string
 
 export function useAppRoute(): AppRoute {
   const [route, setRoute] = useState<AppRoute>(() => {
-    if (typeof window === 'undefined') return 'home';
+    if (typeof window === 'undefined') return 'start';
     const params = new URLSearchParams(window.location.search);
     const current = resolveRoute(window.location.pathname);
     // Preserve legacy shared links like /?room=sae-xxx by forwarding seamlessly to /editor?room=sae-xxx
-    if (current === 'home' && params.has('room')) {
+    if (current === 'start' && params.has('room')) {
       const nextUrl = `/editor${window.location.search}`;
       window.history.replaceState({}, '', nextUrl);
       return 'editor';
@@ -62,7 +61,7 @@ export function useAppRoute(): AppRoute {
     const syncRoute = () => {
       const params = new URLSearchParams(window.location.search);
       const next = resolveRoute(window.location.pathname);
-      if (next === 'home' && params.has('room')) {
+      if (next === 'start' && params.has('room')) {
         window.history.replaceState({}, '', `/editor${window.location.search}`);
         setRoute('editor');
         return;

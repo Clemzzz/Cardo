@@ -86,8 +86,8 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
         <a
           href="/"
           onClick={(e) => handleSpaNavigation(e, '/')}
-          title="Cardo — Retour à l'accueil"
-          aria-label="Cardo — Retour à l'accueil"
+          title="Cardo — Écran de démarrage"
+          aria-label="Cardo — Écran de démarrage"
           className="flex items-center rounded-lg p-0.5 transition hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/40 shrink-0"
         >
           <img
@@ -108,8 +108,8 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
 
         {hasProjects && (
           <a
-            href="/start"
-            onClick={(e) => handleSpaNavigation(e, '/start')}
+            href="/"
+            onClick={(e) => handleSpaNavigation(e, '/')}
             title="Voir mes projets sauvegardés"
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/40 ${
               isDark

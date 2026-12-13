@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   FilePlus2,
@@ -112,13 +111,6 @@ export default function StartPage() {
   const [confirmDelete, setConfirmDelete] = useState<SavedProjectSummary | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
-  // Redirect directly to a blank editor when no saved project exists
-  useEffect(() => {
-    if (projects.length === 0) {
-      navigate('/editor?new=1', { replace: true });
-    }
-  }, [projects.length]);
-
   useEffect(() => {
     if (!confirmDelete) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -128,11 +120,7 @@ export default function StartPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [confirmDelete]);
 
-  if (projects.length === 0) {
-    return null;
-  }
-
-  const latest = projects[0];
+  const latest = projects[0] ?? null;
   const otherProjects = projects.slice(1);
 
   const focusRing =
@@ -145,7 +133,6 @@ export default function StartPage() {
 
   const cardInteractive = `${cardSurface} hover:border-[#2563EB]/60 transition-colors`;
   const mutedText = isDark ? 'text-[#94A3B8]' : 'text-[#64748B]';
-  const secondaryText = isDark ? 'text-[#CBD5E1]' : 'text-[#475569]';
 
   const iconBtnCls = `p-2 rounded-lg transition cursor-pointer ${
     isDark
@@ -264,126 +251,128 @@ export default function StartPage() {
         />
 
         {/* Large Primary Card: Reprendre le dernier projet */}
-        <section aria-labelledby="section-reprendre" className="mb-4">
-          <div className={`rounded-xl border p-5 sm:p-6 ${cardInteractive}`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-              <div className="min-w-0 flex-1 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    id="section-reprendre"
-                    className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
-                      isDark
-                        ? 'bg-[#2563EB]/20 text-[#60A5FA]'
-                        : 'bg-[#EFF6FF] text-[#2563EB]'
-                    }`}
-                  >
-                    Reprendre
-                  </span>
+        {latest && (
+          <section aria-labelledby="section-reprendre" className="mb-4">
+            <div className={`rounded-xl border p-5 sm:p-6 ${cardInteractive}`}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      id="section-reprendre"
+                      className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                        isDark
+                          ? 'bg-[#2563EB]/20 text-[#60A5FA]'
+                          : 'bg-[#EFF6FF] text-[#2563EB]'
+                      }`}
+                    >
+                      Reprendre
+                    </span>
 
-                  <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => startRename(latest)}
+                        title="Renommer ce projet"
+                        aria-label={`Renommer ${latest.name}`}
+                        className={`p-1.5 rounded-lg transition cursor-pointer ${
+                          isDark
+                            ? 'text-[#94A3B8] hover:bg-white/10 hover:text-white'
+                            : 'text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                        } ${focusRing}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(latest)}
+                        title="Supprimer ce projet"
+                        aria-label={`Supprimer ${latest.name}`}
+                        className={`p-1.5 rounded-lg transition cursor-pointer ${
+                          isDark
+                            ? 'text-[#94A3B8] hover:bg-rose-500/15 hover:text-rose-400'
+                            : 'text-[#64748B] hover:bg-rose-50 hover:text-rose-600'
+                        } ${focusRing}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {renamingId === latest.id ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        commitRename();
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <input
+                        autoFocus
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') cancelRename();
+                        }}
+                        aria-label="Nouveau nom du projet"
+                        className={`w-full rounded-lg border px-2.5 py-1.5 text-[14px] font-medium focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 focus:border-[#2563EB] ${
+                          isDark
+                            ? 'bg-[#0F1117] border-[#3F3F46] text-[#F8FAFC]'
+                            : 'bg-white border-[#CBD5E1] text-[#0F172A]'
+                        }`}
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Valider le nouveau nom"
+                        className="rounded-lg bg-[#2563EB] p-2 text-white hover:bg-[#1D4ED8] cursor-pointer transition"
+                      >
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={cancelRename}
+                        aria-label="Annuler le renommage"
+                        className={`rounded-lg p-2 cursor-pointer transition ${
+                          isDark ? 'text-[#94A3B8] hover:bg-white/10' : 'text-[#64748B] hover:bg-[#F1F5F9]'
+                        }`}
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </form>
+                  ) : (
+                    <h2 className="text-lg sm:text-xl font-semibold tracking-tight truncate">
+                      {latest.name}
+                    </h2>
+                  )}
+
+                  <div className={`text-[13px] space-y-0.5 ${mutedText}`}>
+                    <p>Modifié {formatRelativeDateFr(latest.updatedAt).toLowerCase()}</p>
+                    <p className="text-xs">{formatCounts(latest)}</p>
+                  </div>
+
+                  <div className="pt-1.5">
                     <button
                       type="button"
-                      onClick={() => startRename(latest)}
-                      title="Renommer ce projet"
-                      aria-label={`Renommer ${latest.name}`}
-                      className={`p-1.5 rounded-lg transition cursor-pointer ${
-                        isDark
-                          ? 'text-[#94A3B8] hover:bg-white/10 hover:text-white'
-                          : 'text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-                      } ${focusRing}`}
+                      onClick={() => openProject(latest.id)}
+                      className={`inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] transition cursor-pointer ${focusRing}`}
                     >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(latest)}
-                      title="Supprimer ce projet"
-                      aria-label={`Supprimer ${latest.name}`}
-                      className={`p-1.5 rounded-lg transition cursor-pointer ${
-                        isDark
-                          ? 'text-[#94A3B8] hover:bg-rose-500/15 hover:text-rose-400'
-                          : 'text-[#64748B] hover:bg-rose-50 hover:text-rose-600'
-                      } ${focusRing}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Reprendre ce projet</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
-                {renamingId === latest.id ? (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      commitRename();
-                    }}
-                    className="flex items-center gap-1.5"
-                  >
-                    <input
-                      autoFocus
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') cancelRename();
-                      }}
-                      aria-label="Nouveau nom du projet"
-                      className={`w-full rounded-lg border px-2.5 py-1.5 text-[14px] font-medium focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 focus:border-[#2563EB] ${
-                        isDark
-                          ? 'bg-[#0F1117] border-[#3F3F46] text-[#F8FAFC]'
-                          : 'bg-white border-[#CBD5E1] text-[#0F172A]'
-                      }`}
-                    />
-                    <button
-                      type="submit"
-                      aria-label="Valider le nouveau nom"
-                      className="rounded-lg bg-[#2563EB] p-2 text-white hover:bg-[#1D4ED8] cursor-pointer transition"
-                    >
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={cancelRename}
-                      aria-label="Annuler le renommage"
-                      className={`rounded-lg p-2 cursor-pointer transition ${
-                        isDark ? 'text-[#94A3B8] hover:bg-white/10' : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                      }`}
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </form>
-                ) : (
-                  <h2 className="text-lg sm:text-xl font-semibold tracking-tight truncate">
-                    {latest.name}
-                  </h2>
-                )}
-
-                <div className={`text-[13px] space-y-0.5 ${mutedText}`}>
-                  <p>Modifié {formatRelativeDateFr(latest.updatedAt).toLowerCase()}</p>
-                  <p className="text-xs">{formatCounts(latest)}</p>
-                </div>
-
-                <div className="pt-1.5">
-                  <button
-                    type="button"
-                    onClick={() => openProject(latest.id)}
-                    className={`inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] transition cursor-pointer ${focusRing}`}
-                  >
-                    <span>Reprendre ce projet</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => openProject(latest.id)}
+                  aria-label={`Ouvrir ${latest.name}`}
+                  className={`rounded-lg cursor-pointer transition hover:opacity-95 ${focusRing}`}
+                >
+                  <ProjectMiniPreview project={latest} isDark={isDark} />
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => openProject(latest.id)}
-                aria-label={`Ouvrir ${latest.name}`}
-                className={`rounded-lg cursor-pointer transition hover:opacity-95 ${focusRing}`}
-              >
-                <ProjectMiniPreview project={latest} isDark={isDark} />
-              </button>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* Three Smaller Action Cards */}
         <section aria-label="Créer ou ouvrir un projet" className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -588,7 +577,7 @@ export default function StartPage() {
           </section>
         )}
 
-        {/* Storage Notice + Back to Home */}
+        {/* Storage Notice */}
         <div className="mt-10 flex flex-col items-center gap-4 text-center">
           <p className={`flex items-center justify-center gap-2 text-xs max-w-lg leading-relaxed ${mutedText}`}>
             <HardDrive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -596,15 +585,6 @@ export default function StartPage() {
               Tes projets sont enregistrés sur cet appareil. Pense à exporter ton travail pour en garder une copie.
             </span>
           </p>
-
-          <a
-            href="/"
-            onClick={(e) => handleSpaNavigation(e, '/')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-medium transition ${secondaryText} hover:text-[#0F172A] dark:hover:text-white ${focusRing}`}
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Retour à l'accueil</span>
-          </a>
         </div>
       </main>
 

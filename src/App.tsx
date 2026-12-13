@@ -1,22 +1,13 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { hasSavedProjects } from './core/projectLibrary';
-import { navigate, useAppRoute } from './router';
+import { useAppRoute } from './router';
 import { useTheme } from './ui/theme';
-import LandingPage from './ui/pages/LandingPage';
+import StartPage from './ui/pages/StartPage';
 
 const EditorPage = lazy(() => import('./ui/pages/EditorPage'));
-const StartPage = lazy(() => import('./ui/pages/StartPage'));
 
 export default function App() {
   const route = useAppRoute();
   const { isDark } = useTheme();
-  const shouldRedirectStart = route === 'start' && !hasSavedProjects();
-
-  useEffect(() => {
-    if (shouldRedirectStart) {
-      navigate('/editor?new=1', { replace: true });
-    }
-  }, [shouldRedirectStart]);
 
   useEffect(() => {
     document.title = 'Cardo';
@@ -41,14 +32,5 @@ export default function App() {
     );
   }
 
-  if (route === 'start') {
-    if (shouldRedirectStart) return null;
-    return (
-      <Suspense fallback={fallback}>
-        <StartPage />
-      </Suspense>
-    );
-  }
-
-  return <LandingPage />;
+  return <StartPage />;
 }
