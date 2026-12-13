@@ -148,24 +148,24 @@ export function MpdView({ onOpenSqlImport }: MpdViewProps) {
         }`}
       >
         <div
-          className={`flex items-center justify-between gap-2 border-b px-4 py-2.5 text-xs ${
+          className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-xs ${
             isDark
               ? 'border-white/10 bg-[#242426] text-[#F5F5F7]'
               : 'border-black/[0.07] bg-[#FBFBFD] text-[#1D1D1F]'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <span className="font-semibold">Script SQL ({project.mpd.dialect.toUpperCase()})</span>
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="font-semibold whitespace-nowrap">Script SQL ({project.mpd.dialect.toUpperCase()})</span>
             {project.mld.isStale && (
               <button
                 onClick={syncMldFromMcd}
-                className="flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-600 hover:bg-amber-500/25 cursor-pointer"
+                className="flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-600 hover:bg-amber-500/25 cursor-pointer whitespace-nowrap"
               >
-                <RefreshCw className="h-3 w-3" /> Resynchroniser
+                <RefreshCw className="h-3 w-3 shrink-0" /> Resynchroniser
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               onClick={onOpenSqlImport}
               className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 transition cursor-pointer whitespace-nowrap ${
@@ -174,7 +174,7 @@ export function MpdView({ onOpenSqlImport }: MpdViewProps) {
                   : 'border-black/[0.09] bg-white hover:bg-[#F5F5F7]'
               }`}
             >
-              <Upload className="h-3.5 w-3.5 text-[#0071E3]" /> Importer SQL
+              <Upload className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" /> Importer SQL
             </button>
             <button
               onClick={handleCopy}
@@ -184,14 +184,14 @@ export function MpdView({ onOpenSqlImport }: MpdViewProps) {
                   : 'border-black/[0.09] bg-white hover:bg-[#F5F5F7]'
               }`}
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
               {copied ? 'Copié' : 'Copier'}
             </button>
             <button
               onClick={handleDownload}
               className="flex items-center gap-1 rounded-lg bg-[#0071E3] px-3 py-1 text-white hover:bg-[#0077ED] cursor-pointer whitespace-nowrap shadow-xs"
             >
-              <Download className="h-3.5 w-3.5" /> Télécharger .sql
+              <Download className="h-3.5 w-3.5 shrink-0" /> Télécharger .sql
             </button>
           </div>
         </div>
