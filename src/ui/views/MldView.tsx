@@ -19,6 +19,7 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { mldNodeTypes } from '../canvas/mldNodes';
 import { meriseEdgeTypes } from '../canvas/MeriseEdge';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
+import { fitCanvasView } from '../utils/viewportCenter';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
@@ -111,12 +112,18 @@ export function MldView() {
   );
 
   const handleAutoLayout = () => {
+    const tblMap = new Map(project.mld.tables.map((t) => [t.id, t]));
     const pos = computeAutoLayout(
-      nodes.map((n) => ({ id: n.id, width: 240, height: 160 })),
+      nodes.map((n) => {
+        const colCount = tblMap.get(n.id)?.columns.length ?? 0;
+        return { id: n.id, width: 240, height: 52 + Math.max(1, colCount) * 24 };
+      }),
       edges.map((e) => ({ source: e.source, target: e.target })),
-      'LR'
+      'LR',
+      { nodesep: 90, ranksep: 170, edgesep: 45 }
     );
     applyMldPositions(pos);
+    fitCanvasView('mld');
   };
 
   return (

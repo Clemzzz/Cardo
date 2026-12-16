@@ -19,6 +19,7 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { mccNodeTypes } from '../canvas/mccNodes';
 import { meriseEdgeTypes } from '../canvas/MeriseEdge';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
+import { fitCanvasView } from '../utils/viewportCenter';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
@@ -124,11 +125,13 @@ export function MccView() {
 
   const handleAutoLayout = () => {
     const pos = computeAutoLayout(
-      nodes.map((n) => ({ id: n.id, width: 200, height: 90 })),
+      nodes.map((n) => ({ id: n.id, width: 200, height: 84 })),
       edges.map((e) => ({ source: e.source, target: e.target })),
-      'LR'
+      'LR',
+      { undirected: true, nodesep: 90, ranksep: 180, edgesep: 45 }
     );
     applyMccPositions(pos);
+    fitCanvasView('mcc');
   };
 
   return (

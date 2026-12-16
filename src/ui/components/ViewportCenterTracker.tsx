@@ -1,17 +1,17 @@
 import { useEffect } from 'react';
 import { useReactFlow, useStore } from '@xyflow/react';
-import { registerViewportCenter, type CanvasViewKey } from '../utils/viewportCenter';
+import { registerFitView, registerViewportCenter, type CanvasViewKey } from '../utils/viewportCenter';
 
 interface ViewportCenterTrackerProps {
   view: CanvasViewKey;
 }
 
 export function ViewportCenterTracker({ view }: ViewportCenterTrackerProps) {
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, fitView } = useReactFlow();
   const domNode = useStore((s) => s.domNode);
 
   useEffect(() => {
-    return registerViewportCenter(view, () => {
+    const unregisterCenter = registerViewportCenter(view, () => {
       const el = domNode ?? document.querySelector<HTMLElement>('.react-flow');
       if (!el) return null;
       const rect = el.getBoundingClientRect();
@@ -21,7 +21,16 @@ export function ViewportCenterTracker({ view }: ViewportCenterTrackerProps) {
         y: rect.top + rect.height / 2,
       });
     });
-  }, [view, domNode, screenToFlowPosition]);
+
+    const unregisterFit = registerFitView(view, () => {
+      fitView({ padding: 0.14, duration: 300 });
+    });
+
+    return () => {
+      unregisterCenter();
+      unregisterFit();
+    };
+  }, [view, domNode, screenToFlowPosition, fitView]);
 
   return null;
 }

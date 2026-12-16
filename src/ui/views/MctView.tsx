@@ -19,6 +19,7 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { mctNodeTypes } from '../canvas/mctNodes';
 import { meriseEdgeTypes } from '../canvas/MeriseEdge';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
+import { fitCanvasView } from '../utils/viewportCenter';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
@@ -169,12 +170,22 @@ export function MctView() {
   );
 
   const handleAutoLayout = () => {
+    const opMap = new Map(project.mct.operations.map((o) => [o.id, o]));
     const pos = computeAutoLayout(
-      nodes.map((n) => ({ id: n.id, width: n.type === 'mctOperation' ? 250 : 180, height: 110 })),
+      nodes.map((n) => {
+        if (n.type === 'mctOperation') {
+          const actionCount = opMap.get(n.id)?.actions.length ?? 0;
+          return { id: n.id, width: 260, height: 64 + Math.max(1, actionCount) * 22 };
+        }
+        if (n.type === 'mctSync') return { id: n.id, width: 130, height: 56 };
+        return { id: n.id, width: 190, height: 68 };
+      }),
       edges.map((e) => ({ source: e.source, target: e.target })),
-      'TB'
+      'TB',
+      { nodesep: 80, ranksep: 110, edgesep: 40 }
     );
     applyMctPositions(pos);
+    fitCanvasView('mct');
   };
 
   return (

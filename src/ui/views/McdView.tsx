@@ -19,6 +19,7 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { mcdNodeTypes } from '../canvas/mcdNodes';
 import { meriseEdgeTypes } from '../canvas/MeriseEdge';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
+import { fitCanvasView } from '../utils/viewportCenter';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
@@ -336,12 +337,36 @@ export function McdView() {
   );
 
   const handleAutoLayout = () => {
-    const pos = computeAutoLayout(
-      nodes.map((n) => ({ id: n.id, width: n.type === 'mcdEntity' ? 210 : 150, height: 120 })),
-      edges.map((e) => ({ source: e.source, target: e.target })),
-      'LR'
-    );
+    const entMap = new Map(project.mcd.entities.map((e) => [e.id, e]));
+    const assocMap = new Map(project.mcd.associations.map((a) => [a.id, a]));
+    const layoutNodes = nodes.map((n) => {
+      if (n.type === 'mcdEntity') {
+        const attrCount = entMap.get(n.id)?.attributes.length ?? 0;
+        return { id: n.id, width: 200, height: 48 + Math.max(1, attrCount) * 24 };
+      }
+      if (n.type === 'mcdAssociation') {
+        const attrCount = assocMap.get(n.id)?.attributes.length ?? 0;
+        return { id: n.id, width: 150, height: attrCount > 0 ? 52 + attrCount * 22 : 48 };
+      }
+      if (n.type === 'mcdInheritance') return { id: n.id, width: 60, height: 52 };
+      if (n.type === 'mcdConstraint') return { id: n.id, width: 52, height: 52 };
+      return { id: n.id, width: 240, height: 80 };
+    });
+
+    const layoutEdges = edges.map((e) => ({
+      source: e.source,
+      target: e.target,
+      directed: e.id.startsWith('edge_inh_'),
+    }));
+
+    const pos = computeAutoLayout(layoutNodes, layoutEdges, 'LR', {
+      undirected: true,
+      nodesep: 90,
+      ranksep: 160,
+      edgesep: 45,
+    });
     applyMcdPositions(pos);
+    fitCanvasView('mcd');
   };
 
   return (

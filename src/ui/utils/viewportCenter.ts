@@ -3,8 +3,10 @@ import type { Position } from '../../core/types';
 export type CanvasViewKey = 'mcd' | 'mld' | 'mcc' | 'mct';
 
 type ViewportCenterGetter = () => Position | null;
+type FitViewTrigger = () => void;
 
 const getters = new Map<CanvasViewKey, ViewportCenterGetter>();
+const fitTriggers = new Map<CanvasViewKey, FitViewTrigger>();
 
 export function registerViewportCenter(view: CanvasViewKey, getter: ViewportCenterGetter): () => void {
   getters.set(view, getter);
@@ -13,6 +15,22 @@ export function registerViewportCenter(view: CanvasViewKey, getter: ViewportCent
       getters.delete(view);
     }
   };
+}
+
+export function registerFitView(view: CanvasViewKey, trigger: FitViewTrigger): () => void {
+  fitTriggers.set(view, trigger);
+  return () => {
+    if (fitTriggers.get(view) === trigger) {
+      fitTriggers.delete(view);
+    }
+  };
+}
+
+export function fitCanvasView(view: CanvasViewKey): void {
+  const trigger = fitTriggers.get(view);
+  if (trigger) {
+    requestAnimationFrame(() => trigger());
+  }
 }
 
 interface ViewportCenterOptions {
