@@ -13,6 +13,7 @@ import { parseSqlToMld } from '../core/sqlToMld';
 import { inferMcdFromMld } from '../core/mldToMcd';
 import { importMctOperationsIntoMot } from '../core/mctToMot';
 import { getTheme, setTheme, subscribeTheme } from '../ui/theme';
+import { getViewportCenterPosition } from '../ui/utils/viewportCenter';
 import type {
   CrudOperation,
   DataDictionaryEntry,
@@ -219,7 +220,13 @@ interface ProjectStoreState {
   updateMcdEntity: (id: string, patch: Partial<McdEntity>) => void;
   deleteMcdEntity: (id: string) => void;
   addAttributeToMcdEntity: (entityId: string, dictionaryId: string, isIdentifier?: boolean) => void;
-  quickAddAttributeToMcdEntity: (entityId: string, code: string, logicalType: LogicalType, isIdentifier?: boolean) => void;
+  quickAddAttributeToMcdEntity: (
+    entityId: string,
+    code: string,
+    logicalType: LogicalType,
+    isIdentifier?: boolean,
+    details?: Partial<Pick<DataDictionaryEntry, 'label' | 'length' | 'precision' | 'nullable'>>
+  ) => void;
   removeAttributeFromMcdEntity: (entityId: string, dictionaryId: string) => void;
   toggleMcdEntityIdentifier: (entityId: string, dictionaryId: string) => void;
 
@@ -227,7 +234,12 @@ interface ProjectStoreState {
   updateMcdAssociation: (id: string, patch: Partial<McdAssociation>) => void;
   deleteMcdAssociation: (id: string) => void;
   addAttributeToMcdAssociation: (assocId: string, dictionaryId: string) => void;
-  quickAddAttributeToMcdAssociation: (assocId: string, code: string, logicalType: LogicalType) => void;
+  quickAddAttributeToMcdAssociation: (
+    assocId: string,
+    code: string,
+    logicalType: LogicalType,
+    details?: Partial<Pick<DataDictionaryEntry, 'label' | 'length' | 'precision' | 'nullable'>>
+  ) => void;
   removeAttributeFromMcdAssociation: (assocId: string, dictionaryId: string) => void;
 
   addMcdLink: (entityId: string, associationId: string, entityHandle?: string, associationHandle?: string) => string;
@@ -249,7 +261,7 @@ interface ProjectStoreState {
 
   // MLD
   syncMldFromMcd: () => void;
-  addManualMldTable: (name?: string) => string;
+  addManualMldTable: (name?: string, position?: Position) => string;
   updateMldTable: (id: string, patch: Partial<MldTable>) => void;
   deleteMldTable: (id: string) => void;
   addMldIndex: (tableId: string, index: MldIndex) => void;
@@ -700,6 +712,19 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       commit(
         (d) => {
           const idx = d.mcd.entities.length;
+          const existingPositions = [
+            ...d.mcd.entities.map((e) => e.position),
+            ...d.mcd.associations.map((a) => a.position),
+            ...d.mcd.inheritances.map((i) => i.position),
+            ...d.mcd.constraints.map((c) => c.position),
+            ...d.mcd.notes.map((n) => n.position),
+          ];
+          const resolvedPos =
+            position ??
+            getViewportCenterPosition('mcd', { width: 180, height: 90, existingPositions }) ?? {
+              x: 100 + (idx % 4) * 260,
+              y: 100 + Math.floor(idx / 4) * 200,
+            };
           d.dictionary.push({
             id: pkDictId,
             code: `id_${code}`,
@@ -712,7 +737,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
             id,
             name,
             code,
-            position: position ?? { x: 100 + (idx % 4) * 260, y: 100 + Math.floor(idx / 4) * 200 },
+            position: resolvedPos,
             attributes: [{ dictionaryId: pkDictId, isIdentifier: true }],
             color: '#3b82f6',
           });
@@ -763,7 +788,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         { markMldStale: true }
       ),
 
-    quickAddAttributeToMcdEntity: (entityId, code, logicalType, isIdentifier = false) =>
+    quickAddAttributeToMcdEntity: (entityId, code, logicalType, isIdentifier = false, details) =>
       commit(
         (d) => {
           const ent = d.mcd.entities.find((e) => e.id === entityId);
@@ -774,11 +799,23 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
             dict = {
               id: createId('dict'),
               code: cleanCode,
-              label: code,
+              label: details?.label?.trim() || code,
               logicalType,
-              length: logicalType === 'VARCHAR' ? 100 : logicalType === 'DECIMAL' ? 10 : undefined,
-              precision: logicalType === 'DECIMAL' ? 2 : undefined,
-              nullable: !isIdentifier,
+              length:
+                details && 'length' in details
+                  ? details.length
+                  : logicalType === 'VARCHAR'
+                    ? 100
+                    : logicalType === 'DECIMAL'
+                      ? 10
+                      : undefined,
+              precision:
+                details && 'precision' in details
+                  ? details.precision
+                  : logicalType === 'DECIMAL'
+                    ? 2
+                    : undefined,
+              nullable: details?.nullable ?? !isIdentifier,
             };
             d.dictionary.push(dict);
           }
@@ -813,11 +850,24 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       commit(
         (d) => {
           const idx = d.mcd.associations.length;
+          const existingPositions = [
+            ...d.mcd.entities.map((e) => e.position),
+            ...d.mcd.associations.map((a) => a.position),
+            ...d.mcd.inheritances.map((i) => i.position),
+            ...d.mcd.constraints.map((c) => c.position),
+            ...d.mcd.notes.map((n) => n.position),
+          ];
+          const resolvedPos =
+            position ??
+            getViewportCenterPosition('mcd', { width: 130, height: 48, existingPositions }) ?? {
+              x: 240 + (idx % 3) * 260,
+              y: 240 + Math.floor(idx / 3) * 160,
+            };
           d.mcd.associations.push({
             id,
             name,
             code: toCode(name),
-            position: position ?? { x: 240 + (idx % 3) * 260, y: 240 + Math.floor(idx / 3) * 160 },
+            position: resolvedPos,
             attributes: [],
           });
         },
@@ -859,7 +909,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         { markMldStale: true }
       ),
 
-    quickAddAttributeToMcdAssociation: (assocId, code, logicalType) =>
+    quickAddAttributeToMcdAssociation: (assocId, code, logicalType, details) =>
       commit(
         (d) => {
           const assoc = d.mcd.associations.find((a) => a.id === assocId);
@@ -870,11 +920,23 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
             dict = {
               id: createId('dict'),
               code: cleanCode,
-              label: code,
+              label: details?.label?.trim() || code,
               logicalType,
-              length: logicalType === 'VARCHAR' ? 100 : logicalType === 'DECIMAL' ? 10 : undefined,
-              precision: logicalType === 'DECIMAL' ? 2 : undefined,
-              nullable: true,
+              length:
+                details && 'length' in details
+                  ? details.length
+                  : logicalType === 'VARCHAR'
+                    ? 100
+                    : logicalType === 'DECIMAL'
+                      ? 10
+                      : undefined,
+              precision:
+                details && 'precision' in details
+                  ? details.precision
+                  : logicalType === 'DECIMAL'
+                    ? 2
+                    : undefined,
+              nullable: details?.nullable ?? true,
             };
             d.dictionary.push(dict);
           }
@@ -938,12 +1000,24 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const id = createId('inh');
       commit(
         (d) => {
+          const existingPositions = [
+            ...d.mcd.entities.map((e) => e.position),
+            ...d.mcd.associations.map((a) => a.position),
+            ...d.mcd.inheritances.map((i) => i.position),
+            ...d.mcd.constraints.map((c) => c.position),
+            ...d.mcd.notes.map((n) => n.position),
+          ];
           d.mcd.inheritances.push({
             id,
             parentEntityId,
             childEntityIds,
             constraint: 'XT',
-            position: position ?? { x: 200, y: 200 },
+            position:
+              position ??
+              getViewportCenterPosition('mcd', { width: 46, height: 40, existingPositions }) ?? {
+                x: 200,
+                y: 200,
+              },
             mappingStrategy: 'table-per-class',
           });
         },
@@ -976,12 +1050,24 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const id = createId('cst');
       commit(
         (d) => {
+          const existingPositions = [
+            ...d.mcd.entities.map((e) => e.position),
+            ...d.mcd.associations.map((a) => a.position),
+            ...d.mcd.inheritances.map((i) => i.position),
+            ...d.mcd.constraints.map((c) => c.position),
+            ...d.mcd.notes.map((n) => n.position),
+          ];
           d.mcd.constraints.push({
             id,
             type,
             sourceIds: [],
             targetIds: [],
-            position: position ?? { x: 320, y: 260 },
+            position:
+              position ??
+              getViewportCenterPosition('mcd', { width: 40, height: 40, existingPositions }) ?? {
+                x: 320,
+                y: 260,
+              },
             label: `Contrainte ${type}`,
           });
         },
@@ -1013,7 +1099,23 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     addMcdNote: (text = 'Note de modélisation...', position) => {
       const id = createId('note');
       commit((d) => {
-        d.mcd.notes.push({ id, text, position: position ?? { x: 140, y: 360 } });
+        const existingPositions = [
+          ...d.mcd.entities.map((e) => e.position),
+          ...d.mcd.associations.map((a) => a.position),
+          ...d.mcd.inheritances.map((i) => i.position),
+          ...d.mcd.constraints.map((c) => c.position),
+          ...d.mcd.notes.map((n) => n.position),
+        ];
+        d.mcd.notes.push({
+          id,
+          text,
+          position:
+            position ??
+            getViewportCenterPosition('mcd', { width: 200, height: 60, existingPositions }) ?? {
+              x: 140,
+              y: 360,
+            },
+        });
       });
       set({ selectedItem: { kind: 'mcd-note', id } });
       return id;
@@ -1050,14 +1152,21 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         d.mld = transformMcdToMld(d.mcd, d.dictionary, d.mld);
       }),
 
-    addManualMldTable: (name = 'table_manuelle') => {
+    addManualMldTable: (name = 'table_manuelle', position) => {
       const id = createId('tbl_man');
       commit((d) => {
+        const existingPositions = d.mld.tables.map((t) => t.position);
+        const resolvedPos =
+          position ??
+          getViewportCenterPosition('mld', { width: 220, height: 100, existingPositions }) ?? {
+            x: 120 + d.mld.tables.length * 40,
+            y: 120,
+          };
         d.mld.tables.push({
           id,
           name: toCode(name),
           sourceKind: 'manual',
-          position: { x: 120 + d.mld.tables.length * 40, y: 120 },
+          position: resolvedPos,
           columns: [
             {
               id: createId('col'),
@@ -1192,11 +1301,17 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const id = createId('act');
       commit((d) => {
         const idx = d.mcc.actors.length;
+        const existingPositions = d.mcc.actors.map((a) => a.position);
         d.mcc.actors.push({
           id,
           name,
           kind,
-          position: position ?? { x: 100 + idx * 260, y: 160 },
+          position:
+            position ??
+            getViewportCenterPosition('mcc', { width: 180, height: 70, existingPositions }) ?? {
+              x: 100 + idx * 260,
+              y: 160,
+            },
         });
       });
       set({ selectedItem: { kind: 'mcc-actor', id } });
@@ -1260,11 +1375,21 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const id = createId('evt');
       commit((d) => {
         const idx = d.mct.events.length;
+        const existingPositions = [
+          ...d.mct.events.map((e) => e.position),
+          ...d.mct.syncs.map((s) => s.position),
+          ...d.mct.operations.map((o) => o.position),
+        ];
         d.mct.events.push({
           id,
           name,
           kind,
-          position: position ?? { x: 100 + (idx % 3) * 260, y: kind === 'result' ? 380 : 60 },
+          position:
+            position ??
+            getViewportCenterPosition('mct', { width: 160, height: 60, existingPositions }) ?? {
+              x: 100 + (idx % 3) * 260,
+              y: kind === 'result' ? 380 : 60,
+            },
         });
       });
       set({ selectedItem: { kind: 'mct-event', id } });
@@ -1291,12 +1416,22 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     addMctSync: (operationId, inputEventIds = [], position) => {
       const id = createId('sync');
       commit((d) => {
+        const existingPositions = [
+          ...d.mct.events.map((e) => e.position),
+          ...d.mct.syncs.map((s) => s.position),
+          ...d.mct.operations.map((o) => o.position),
+        ];
         d.mct.syncs.push({
           id,
           expression: 'a ET b',
           inputEventIds,
           operationId,
-          position: position ?? { x: 260, y: 160 },
+          position:
+            position ??
+            getViewportCenterPosition('mct', { width: 120, height: 50, existingPositions }) ?? {
+              x: 260,
+              y: 160,
+            },
         });
       });
       set({ selectedItem: { kind: 'mct-sync', id } });
@@ -1320,12 +1455,22 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const id = createId('op');
       commit((d) => {
         const idx = d.mct.operations.length;
+        const existingPositions = [
+          ...d.mct.events.map((e) => e.position),
+          ...d.mct.syncs.map((s) => s.position),
+          ...d.mct.operations.map((o) => o.position),
+        ];
         d.mct.operations.push({
           id,
           name,
           actions: ['Action principale'],
           emissionRules: [{ id: createId('rule'), condition: 'Toujours', resultEventIds: [] }],
-          position: position ?? { x: 220 + idx * 280, y: 240 },
+          position:
+            position ??
+            getViewportCenterPosition('mct', { width: 220, height: 100, existingPositions }) ?? {
+              x: 220 + idx * 280,
+              y: 240,
+            },
         });
       });
       set({ selectedItem: { kind: 'mct-operation', id } });

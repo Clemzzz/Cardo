@@ -18,6 +18,7 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { mldNodeTypes } from '../canvas/mldNodes';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 import { CollabCursors } from '../components/CollabCursors';
+import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
 export function MldView() {
   const { project, theme, selectedItem, setSelectedItem, syncMldFromMcd, applyMldPositions, updateMldTable } = useProjectStore();
@@ -126,6 +127,7 @@ export function MldView() {
         <Controls />
         <MiniMap pannable zoomable />
         <CollabCursors view="mld" />
+        <ViewportCenterTracker view="mld" />
 
         {project.mld.isStale && (
           <Panel position="top-left">

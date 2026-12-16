@@ -1,17 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Trash2, Plus } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
-import { LOGICAL_TYPES, type FkAction, type InheritanceConstraint, type InheritanceMappingStrategy, type LogicalType, type McdConstraintType, type MotExecutionMode } from '../../core/types';
+import { type FkAction, type InheritanceConstraint, type InheritanceMappingStrategy, type McdConstraintType, type MotExecutionMode } from '../../core/types';
 import { createId } from '../../core/persistence';
-import { AttributeItemRow } from '../components/AttributeItemRow';
+import { AttributeForm, AttributeItemRow } from '../components/AttributeItemRow';
 
 export function Inspector() {
   const store = useProjectStore();
   const { project, selectedItem, theme } = store;
   const isDark = theme === 'dark';
 
-  const [newAttrCode, setNewAttrCode] = useState('');
-  const [newAttrType, setNewAttrType] = useState<LogicalType>('VARCHAR');
   const [showQuickAddAttr, setShowQuickAddAttr] = useState(false);
   const [editingAttrId, setEditingAttrId] = useState<string | null>(null);
   const [newIndexName, setNewIndexName] = useState('');
@@ -19,7 +17,6 @@ export function Inspector() {
   useEffect(() => {
     setShowQuickAddAttr(false);
     setEditingAttrId(null);
-    setNewAttrCode('');
   }, [selectedItem?.id, selectedItem?.kind]);
 
   const attrUsageCounts = useMemo(() => {
@@ -102,13 +99,6 @@ export function Inspector() {
       if (!ent) return null;
       const dictMap = new Map(project.dictionary.map((d) => [d.id, d]));
 
-      const handleQuickAdd = () => {
-        if (!newAttrCode.trim()) return;
-        store.quickAddAttributeToMcdEntity(ent.id, newAttrCode.trim(), newAttrType, false);
-        setNewAttrCode('');
-        setShowQuickAddAttr(false);
-      };
-
       return (
         <div className="p-4 space-y-5 text-[13px]">
           <div>
@@ -169,69 +159,34 @@ export function Inspector() {
               })}
             </div>
 
-            {showQuickAddAttr && (
-              <div
-                className={`p-2.5 rounded-lg border space-y-2 ${
-                  isDark ? 'bg-[#0F1117] border-[#27272A]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
-                }`}
-              >
-                <div className="flex gap-1.5">
-                  <input
-                    autoFocus
-                    placeholder="code_attribut"
-                    className={inputCls}
-                    value={newAttrCode}
-                    onChange={(e) => setNewAttrCode(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleQuickAdd();
-                      if (e.key === 'Escape') setShowQuickAddAttr(false);
-                    }}
-                  />
-                  <select
-                    className={`${inputCls} !w-28 shrink-0`}
-                    value={newAttrType}
-                    onChange={(e) => setNewAttrType(e.target.value as LogicalType)}
-                  >
-                    {LOGICAL_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex justify-end gap-1.5">
-                  <button
-                    onClick={() => setShowQuickAddAttr(false)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                      isDark ? 'text-[#94A3B8] hover:bg-white/5' : 'text-[#64748B] hover:bg-[#E2E8F0]/60'
-                    }`}
-                  >
-                    Annuler
-                  </button>
-                  <button
-                    onClick={handleQuickAdd}
-                    className="rounded-md bg-[#2563EB] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1D4ED8] cursor-pointer"
-                  >
-                    Valider
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <button
-              onClick={() => {
-                if (showQuickAddAttr && newAttrCode.trim()) {
-                  handleQuickAdd();
-                } else {
+            {showQuickAddAttr ? (
+              <AttributeForm
+                isDark={isDark}
+                submitLabel="Ajouter"
+                codePlaceholder="code_attribut"
+                onCancel={() => setShowQuickAddAttr(false)}
+                onSubmit={(values) => {
+                  store.quickAddAttributeToMcdEntity(ent.id, values.code, values.logicalType, false, {
+                    label: values.label,
+                    length: values.length,
+                    precision: values.precision,
+                    nullable: values.nullable,
+                  });
+                  setShowQuickAddAttr(false);
+                }}
+              />
+            ) : (
+              <button
+                onClick={() => {
                   setEditingAttrId(null);
                   setShowQuickAddAttr(true);
-                }
-              }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] transition shadow-xs cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Ajouter un attribut</span>
-            </button>
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] transition shadow-xs cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Ajouter un attribut</span>
+              </button>
+            )}
           </div>
 
           <div className={`pt-4 border-t space-y-3 ${isDark ? 'border-[#27272A]' : 'border-[#F1F5F9]'}`}>
@@ -257,13 +212,6 @@ export function Inspector() {
       const dictMap = new Map(project.dictionary.map((d) => [d.id, d]));
       const attachedIds = new Set(assoc.attributes.map((a) => a.dictionaryId));
       const availableDictEntries = project.dictionary.filter((d) => !attachedIds.has(d.id));
-
-      const handleQuickAddAssoc = () => {
-        if (!newAttrCode.trim()) return;
-        store.quickAddAttributeToMcdAssociation(assoc.id, newAttrCode.trim(), newAttrType);
-        setNewAttrCode('');
-        setShowQuickAddAttr(false);
-      };
 
       return (
         <div className="p-4 space-y-5 text-[13px]">
@@ -329,69 +277,34 @@ export function Inspector() {
               </div>
             )}
 
-            {showQuickAddAttr && (
-              <div
-                className={`p-2.5 rounded-lg border space-y-2 ${
-                  isDark ? 'bg-[#0F1117] border-[#27272A]' : 'bg-[#F8FAFC] border-[#E2E8F0]'
-                }`}
-              >
-                <div className="flex gap-1.5">
-                  <input
-                    autoFocus
-                    placeholder="ex. quantite"
-                    className={inputCls}
-                    value={newAttrCode}
-                    onChange={(e) => setNewAttrCode(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleQuickAddAssoc();
-                      if (e.key === 'Escape') setShowQuickAddAttr(false);
-                    }}
-                  />
-                  <select
-                    className={`${inputCls} !w-28 shrink-0`}
-                    value={newAttrType}
-                    onChange={(e) => setNewAttrType(e.target.value as LogicalType)}
-                  >
-                    {LOGICAL_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex justify-end gap-1.5">
-                  <button
-                    onClick={() => setShowQuickAddAttr(false)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                      isDark ? 'text-[#94A3B8] hover:bg-white/5' : 'text-[#64748B] hover:bg-[#E2E8F0]/60'
-                    }`}
-                  >
-                    Annuler
-                  </button>
-                  <button
-                    onClick={handleQuickAddAssoc}
-                    className="rounded-md bg-[#2563EB] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1D4ED8] cursor-pointer"
-                  >
-                    Valider
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <button
-              onClick={() => {
-                if (showQuickAddAttr && newAttrCode.trim()) {
-                  handleQuickAddAssoc();
-                } else {
+            {showQuickAddAttr ? (
+              <AttributeForm
+                isDark={isDark}
+                submitLabel="Ajouter"
+                codePlaceholder="ex. quantite"
+                onCancel={() => setShowQuickAddAttr(false)}
+                onSubmit={(values) => {
+                  store.quickAddAttributeToMcdAssociation(assoc.id, values.code, values.logicalType, {
+                    label: values.label,
+                    length: values.length,
+                    precision: values.precision,
+                    nullable: values.nullable,
+                  });
+                  setShowQuickAddAttr(false);
+                }}
+              />
+            ) : (
+              <button
+                onClick={() => {
                   setEditingAttrId(null);
                   setShowQuickAddAttr(true);
-                }
-              }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] transition shadow-xs cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Ajouter un attribut</span>
-            </button>
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] py-2 text-[13px] font-medium text-white hover:bg-[#1D4ED8] transition shadow-xs cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Ajouter un attribut</span>
+              </button>
+            )}
 
             {availableDictEntries.length > 0 && (
               <select

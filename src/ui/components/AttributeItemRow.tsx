@@ -2,6 +2,244 @@ import { useEffect, useState } from 'react';
 import { Copy, KeyRound, Pencil, Trash2 } from 'lucide-react';
 import { LOGICAL_TYPES, type DataDictionaryEntry, type LogicalType, type McdAttributeRef } from '../../core/types';
 
+export interface AttributeFormValues {
+  code: string;
+  label: string;
+  logicalType: LogicalType;
+  length?: number;
+  precision?: number;
+  nullable: boolean;
+}
+
+interface AttributeFormProps {
+  initialValues?: Partial<AttributeFormValues>;
+  isDark: boolean;
+  submitLabel: string;
+  codePlaceholder?: string;
+  sharedWarningCount?: number;
+  onCancel: () => void;
+  onSubmit: (values: AttributeFormValues) => void;
+}
+
+export function AttributeForm({
+  initialValues,
+  isDark,
+  submitLabel,
+  codePlaceholder = 'code_attribut',
+  sharedWarningCount = 0,
+  onCancel,
+  onSubmit,
+}: AttributeFormProps) {
+  const initialCode = initialValues?.code ?? '';
+  const initialLabel = initialValues?.label ?? '';
+  const initialType: LogicalType = initialValues?.logicalType ?? 'VARCHAR';
+  const initialLength =
+    initialValues?.length != null
+      ? String(initialValues.length)
+      : initialType === 'VARCHAR'
+        ? '100'
+        : initialType === 'DECIMAL'
+          ? '10'
+          : '';
+  const initialPrecision =
+    initialValues?.precision != null
+      ? String(initialValues.precision)
+      : initialType === 'DECIMAL'
+        ? '2'
+        : '';
+  const initialNullable = initialValues?.nullable ?? true;
+
+  const [draftCode, setDraftCode] = useState(initialCode);
+  const [draftLabel, setDraftLabel] = useState(initialLabel);
+  const [draftType, setDraftType] = useState<LogicalType>(initialType);
+  const [draftLength, setDraftLength] = useState(initialLength);
+  const [draftPrecision, setDraftPrecision] = useState(initialPrecision);
+  const [draftNullable, setDraftNullable] = useState(initialNullable);
+
+  useEffect(() => {
+    setDraftCode(initialCode);
+    setDraftLabel(initialLabel);
+    setDraftType(initialType);
+    setDraftLength(initialLength);
+    setDraftPrecision(initialPrecision);
+    setDraftNullable(initialNullable);
+  }, [initialCode, initialLabel, initialType, initialLength, initialPrecision, initialNullable]);
+
+  const inputCls = `w-full rounded-lg border px-2.5 py-1.5 text-xs transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] ${
+    isDark
+      ? 'bg-[#0F1117] border-[#3F3F46] text-[#F1F5F9]'
+      : 'bg-white border-[#CBD5E1] text-[#0F172A]'
+  }`;
+
+  const smallLabelCls = `block text-[11px] font-medium mb-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`;
+
+  const handleTypeChange = (nextType: LogicalType) => {
+    setDraftType(nextType);
+    if (nextType === 'VARCHAR' && !draftLength) {
+      setDraftLength('100');
+    } else if (nextType === 'DECIMAL') {
+      if (!draftLength) setDraftLength('10');
+      if (!draftPrecision) setDraftPrecision('2');
+    }
+  };
+
+  const handleSave = () => {
+    const trimmedCode = draftCode.trim();
+    if (!trimmedCode) return;
+
+    const trimmedLabel = draftLabel.trim();
+    const shouldSyncLabel = initialCode !== '' && trimmedLabel === initialLabel && initialLabel === initialCode;
+    const nextLabel = shouldSyncLabel ? trimmedCode : trimmedLabel || trimmedCode;
+
+    const parsedLength =
+      (draftType === 'VARCHAR' || draftType === 'DECIMAL') && draftLength.trim() !== ''
+        ? Number(draftLength)
+        : undefined;
+    const parsedPrecision =
+      draftType === 'DECIMAL' && draftPrecision.trim() !== ''
+        ? Number(draftPrecision)
+        : undefined;
+
+    onSubmit({
+      code: trimmedCode,
+      label: nextLabel,
+      logicalType: draftType,
+      length: parsedLength !== undefined && !Number.isNaN(parsedLength) && parsedLength > 0 ? parsedLength : undefined,
+      precision:
+        parsedPrecision !== undefined && !Number.isNaN(parsedPrecision) && parsedPrecision >= 0
+          ? parsedPrecision
+          : undefined,
+      nullable: draftNullable,
+    });
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSave();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      onCancel();
+    }
+  };
+
+  return (
+    <div
+      className={`p-2.5 rounded-lg border space-y-2.5 ${
+        isDark ? 'bg-[#0F1117] border-[#2563EB]/50' : 'bg-[#F8FAFC] border-[#2563EB]/40'
+      }`}
+    >
+      <div className="space-y-2">
+        <div>
+          <label className={smallLabelCls}>Nom / Code</label>
+          <input
+            autoFocus
+            className={inputCls}
+            value={draftCode}
+            onChange={(e) => setDraftCode(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={codePlaceholder}
+          />
+        </div>
+
+        <div>
+          <label className={smallLabelCls}>Libellé métier</label>
+          <input
+            className={inputCls}
+            value={draftLabel}
+            onChange={(e) => setDraftLabel(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Libellé lisible"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className={draftType === 'VARCHAR' || draftType === 'DECIMAL' ? '' : 'col-span-2'}>
+            <label className={smallLabelCls}>Type</label>
+            <select
+              className={inputCls}
+              value={draftType}
+              onChange={(e) => handleTypeChange(e.target.value as LogicalType)}
+            >
+              {LOGICAL_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {(draftType === 'VARCHAR' || draftType === 'DECIMAL') && (
+            <div>
+              <label className={smallLabelCls}>Taille</label>
+              <input
+                type="number"
+                min={1}
+                className={inputCls}
+                value={draftLength}
+                onChange={(e) => setDraftLength(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={draftType === 'VARCHAR' ? '100' : '10'}
+              />
+            </div>
+          )}
+        </div>
+
+        {draftType === 'DECIMAL' && (
+          <div>
+            <label className={smallLabelCls}>Précision (décimales)</label>
+            <input
+              type="number"
+              min={0}
+              className={inputCls}
+              value={draftPrecision}
+              onChange={(e) => setDraftPrecision(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="2"
+            />
+          </div>
+        )}
+
+        <label className="flex items-center gap-2 text-xs cursor-pointer pt-0.5">
+          <input
+            type="checkbox"
+            checked={draftNullable}
+            onChange={(e) => setDraftNullable(e.target.checked)}
+            className="cursor-pointer"
+          />
+          <span>Nullable (valeur optionnelle)</span>
+        </label>
+      </div>
+
+      {sharedWarningCount > 1 && (
+        <p className={`text-[11px] leading-snug ${isDark ? 'text-amber-400/90' : 'text-amber-700'}`}>
+          Partagé avec {sharedWarningCount} éléments du MCD (la modification s&apos;appliquera partout).
+        </p>
+      )}
+
+      <div className="flex justify-end gap-1.5 pt-0.5">
+        <button
+          type="button"
+          onClick={onCancel}
+          className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
+            isDark ? 'text-[#94A3B8] hover:bg-white/5' : 'text-[#64748B] hover:bg-[#E2E8F0]/60'
+          }`}
+        >
+          Annuler
+        </button>
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={!draftCode.trim()}
+          className="rounded-md bg-[#2563EB] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-40 cursor-pointer"
+        >
+          {submitLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface AttributeItemRowProps {
   attr: McdAttributeRef;
   entry: DataDictionaryEntry | undefined;
@@ -31,198 +269,23 @@ export function AttributeItemRow({
   onDuplicate,
   onRemove,
 }: AttributeItemRowProps) {
-  const [draftCode, setDraftCode] = useState(entry?.code ?? '');
-  const [draftLabel, setDraftLabel] = useState(entry?.label ?? '');
-  const [draftType, setDraftType] = useState<LogicalType>(entry?.logicalType ?? 'VARCHAR');
-  const [draftLength, setDraftLength] = useState(entry?.length != null ? String(entry.length) : '');
-  const [draftPrecision, setDraftPrecision] = useState(entry?.precision != null ? String(entry.precision) : '');
-  const [draftNullable, setDraftNullable] = useState(entry?.nullable ?? true);
-
-  useEffect(() => {
-    if (isEditing && entry) {
-      setDraftCode(entry.code);
-      setDraftLabel(entry.label);
-      setDraftType(entry.logicalType);
-      setDraftLength(entry.length != null ? String(entry.length) : '');
-      setDraftPrecision(entry.precision != null ? String(entry.precision) : '');
-      setDraftNullable(entry.nullable);
-    }
-  }, [isEditing, entry]);
-
-  const inputCls = `w-full rounded-lg border px-2.5 py-1.5 text-xs transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] ${
-    isDark
-      ? 'bg-[#0F1117] border-[#3F3F46] text-[#F1F5F9]'
-      : 'bg-white border-[#CBD5E1] text-[#0F172A]'
-  }`;
-
-  const smallLabelCls = `block text-[11px] font-medium mb-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`;
-
-  const handleTypeChange = (nextType: LogicalType) => {
-    setDraftType(nextType);
-    if (nextType === 'VARCHAR' && !draftLength) {
-      setDraftLength('100');
-    } else if (nextType === 'DECIMAL') {
-      if (!draftLength) setDraftLength('10');
-      if (!draftPrecision) setDraftPrecision('2');
-    }
-  };
-
-  const handleSave = () => {
-    if (!entry) return;
-    const trimmedCode = draftCode.trim();
-    if (!trimmedCode) return;
-
-    const trimmedLabel = draftLabel.trim();
-    const shouldSyncLabel = trimmedLabel === entry.label && entry.label === entry.code;
-    const nextLabel = shouldSyncLabel ? trimmedCode : trimmedLabel || trimmedCode;
-
-    const parsedLength =
-      (draftType === 'VARCHAR' || draftType === 'DECIMAL') && draftLength.trim() !== ''
-        ? Number(draftLength)
-        : undefined;
-    const parsedPrecision =
-      draftType === 'DECIMAL' && draftPrecision.trim() !== ''
-        ? Number(draftPrecision)
-        : undefined;
-
-    onSaveEdit({
-      code: trimmedCode,
-      label: nextLabel,
-      logicalType: draftType,
-      length: parsedLength !== undefined && !Number.isNaN(parsedLength) && parsedLength > 0 ? parsedLength : undefined,
-      precision:
-        parsedPrecision !== undefined && !Number.isNaN(parsedPrecision) && parsedPrecision >= 0
-          ? parsedPrecision
-          : undefined,
-      nullable: draftNullable,
-    });
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleSave();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onCancelEdit();
-    }
-  };
-
   if (isEditing && entry) {
     return (
-      <div
-        className={`p-2.5 rounded-lg border space-y-2.5 ${
-          isDark ? 'bg-[#0F1117] border-[#2563EB]/50' : 'bg-[#F8FAFC] border-[#2563EB]/40'
-        }`}
-      >
-        <div className="space-y-2">
-          <div>
-            <label className={smallLabelCls}>Nom / Code</label>
-            <input
-              autoFocus
-              className={inputCls}
-              value={draftCode}
-              onChange={(e) => setDraftCode(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="code_attribut"
-            />
-          </div>
-
-          <div>
-            <label className={smallLabelCls}>Libellé métier</label>
-            <input
-              className={inputCls}
-              value={draftLabel}
-              onChange={(e) => setDraftLabel(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Libellé lisible"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
-            <div className={draftType === 'VARCHAR' || draftType === 'DECIMAL' ? '' : 'col-span-2'}>
-              <label className={smallLabelCls}>Type</label>
-              <select
-                className={inputCls}
-                value={draftType}
-                onChange={(e) => handleTypeChange(e.target.value as LogicalType)}
-              >
-                {LOGICAL_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {(draftType === 'VARCHAR' || draftType === 'DECIMAL') && (
-              <div>
-                <label className={smallLabelCls}>Taille</label>
-                <input
-                  type="number"
-                  min={1}
-                  className={inputCls}
-                  value={draftLength}
-                  onChange={(e) => setDraftLength(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder={draftType === 'VARCHAR' ? '100' : '10'}
-                />
-              </div>
-            )}
-          </div>
-
-          {draftType === 'DECIMAL' && (
-            <div>
-              <label className={smallLabelCls}>Précision (décimales)</label>
-              <input
-                type="number"
-                min={0}
-                className={inputCls}
-                value={draftPrecision}
-                onChange={(e) => setDraftPrecision(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="2"
-              />
-            </div>
-          )}
-
-          <label className="flex items-center gap-2 text-xs cursor-pointer pt-0.5">
-            <input
-              type="checkbox"
-              checked={draftNullable}
-              onChange={(e) => setDraftNullable(e.target.checked)}
-              className="cursor-pointer"
-            />
-            <span>Nullable (valeur optionnelle)</span>
-          </label>
-        </div>
-
-        {usageCount > 1 && (
-          <p className={`text-[11px] leading-snug ${isDark ? 'text-amber-400/90' : 'text-amber-700'}`}>
-            Partagé avec {usageCount} éléments du MCD (la modification s&apos;appliquera partout).
-          </p>
-        )}
-
-        <div className="flex justify-end gap-1.5 pt-0.5">
-          <button
-            type="button"
-            onClick={onCancelEdit}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer ${
-              isDark ? 'text-[#94A3B8] hover:bg-white/5' : 'text-[#64748B] hover:bg-[#E2E8F0]/60'
-            }`}
-          >
-            Annuler
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!draftCode.trim()}
-            className="rounded-md bg-[#2563EB] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-40 cursor-pointer"
-          >
-            Enregistrer
-          </button>
-        </div>
-      </div>
+      <AttributeForm
+        initialValues={{
+          code: entry.code,
+          label: entry.label,
+          logicalType: entry.logicalType,
+          length: entry.length,
+          precision: entry.precision,
+          nullable: entry.nullable,
+        }}
+        isDark={isDark}
+        submitLabel="Enregistrer"
+        sharedWarningCount={usageCount}
+        onCancel={onCancelEdit}
+        onSubmit={onSaveEdit}
+      />
     );
   }
 

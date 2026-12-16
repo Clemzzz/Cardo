@@ -18,6 +18,7 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { mcdNodeTypes } from '../canvas/mcdNodes';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 import { CollabCursors } from '../components/CollabCursors';
+import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
 export function McdView() {
   const {
@@ -328,6 +329,7 @@ export function McdView() {
         <Controls />
         <MiniMap pannable zoomable />
         <CollabCursors view="mcd" />
+        <ViewportCenterTracker view="mcd" />
         <Panel position="top-right" className="flex items-center gap-2">
           <button
             onClick={handleAutoLayout}

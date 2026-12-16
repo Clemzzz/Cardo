@@ -18,6 +18,7 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { mctNodeTypes } from '../canvas/mctNodes';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 import { CollabCursors } from '../components/CollabCursors';
+import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
 export function MctView() {
   const {
@@ -188,6 +189,7 @@ export function MctView() {
         <Controls />
         <MiniMap pannable zoomable />
         <CollabCursors view="mct" />
+        <ViewportCenterTracker view="mct" />
         <Panel position="top-right">
           <button
             onClick={handleAutoLayout}

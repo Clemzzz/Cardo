@@ -18,6 +18,7 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { mccNodeTypes } from '../canvas/mccNodes';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 import { CollabCursors } from '../components/CollabCursors';
+import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
 export function MccView() {
   const { project, theme, selectedItem, setSelectedItem, addMccFlow, updateMccFlow, applyMccPositions } = useProjectStore();
@@ -131,6 +132,7 @@ export function MccView() {
         <Controls />
         <MiniMap pannable zoomable />
         <CollabCursors view="mcc" />
+        <ViewportCenterTracker view="mcc" />
         <Panel position="top-right">
           <button
             onClick={handleAutoLayout}

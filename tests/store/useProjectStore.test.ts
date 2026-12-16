@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { useProjectStore } from '../../src/store/useProjectStore';
 import { exportProjectHtml, exportProjectMarkdown } from '../../src/core/reportExporter';
 import { validateProject } from '../../src/core/validator';
+import { registerViewportCenter } from '../../src/ui/utils/viewportCenter';
 
 describe('useProjectStore & reportExporter', () => {
   beforeEach(() => {
@@ -117,5 +118,29 @@ describe('useProjectStore & reportExporter', () => {
     expect(assoc?.attributes).toHaveLength(1);
     expect(assoc?.attributes[0].dictionaryId).toBe(dictEntry?.id);
     expect(state.project.mld.isStale).toBe(true);
+  });
+
+  it('places newly created canvas elements at the center of the current viewport with anti-overlap cascade', () => {
+    const unregister = registerViewportCenter('mcd', () => ({ x: 800, y: 600 }));
+    try {
+      const store = useProjectStore.getState();
+      const firstId = store.addMcdEntity('CentreA');
+      const secondId = store.addMcdEntity('CentreB');
+      const assocId = store.addMcdAssociation('Relier');
+
+      const state = useProjectStore.getState();
+      const first = state.project.mcd.entities.find((e) => e.id === firstId);
+      const second = state.project.mcd.entities.find((e) => e.id === secondId);
+      const assoc = state.project.mcd.associations.find((a) => a.id === assocId);
+
+      // Entity width=180, height=90 -> centered at (800 - 90, 600 - 45) = (710, 555)
+      expect(first?.position).toEqual({ x: 710, y: 555 });
+      // Second entity at same viewport center cascades by (+28, +28)
+      expect(second?.position).toEqual({ x: 738, y: 583 });
+      // Association width=130, height=48 -> centered at (800 - 65, 600 - 24) = (735, 576) -> overlaps second (738, 583), cascades to (763, 604)
+      expect(assoc?.position).toEqual({ x: 763, y: 604 });
+    } finally {
+      unregister();
+    }
   });
 });
