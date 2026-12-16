@@ -40,21 +40,25 @@ export function MldView() {
 
   const edges: Edge[] = useMemo(() => {
     const list: Edge[] = [];
-    const posMap = new Map(project.mld.tables.map((t) => [t.id, t.position]));
+    const tblMap = new Map(project.mld.tables.map((t) => [t.id, t]));
+    const getTblSize = (id: string) => {
+      const tbl = tblMap.get(id);
+      return { width: 220, height: 42 + Math.max(1, tbl?.columns.length ?? 0) * 22 };
+    };
     for (const t of project.mld.tables) {
       for (const c of t.columns) {
         if (c.isForeignKey && c.references) {
-          const pSrc = posMap.get(t.id) ?? { x: 0, y: 0 };
-          const pTgt = posMap.get(c.references.tableId) ?? { x: 0, y: 0 };
-          const smart = pickSmartHandles(pSrc, pTgt);
+          const pSrc = t.position;
+          const pTgt = tblMap.get(c.references.tableId)?.position ?? { x: 0, y: 0 };
+          const smart = pickSmartHandles(pSrc, pTgt, getTblSize(t.id), getTblSize(c.references.tableId));
           const fkColor = isDark ? '#60A5FA' : '#2563EB';
           list.push({
             id: `fk__${t.id}__${c.id}`,
             type: 'merise',
             source: t.id,
             target: c.references.tableId,
-            sourceHandle: c.references.sourceHandle ?? smart.aHandle,
-            targetHandle: c.references.targetHandle ?? smart.bHandle,
+            sourceHandle: smart.aHandle,
+            targetHandle: smart.bHandle,
             markerEnd: { type: MarkerType.ArrowClosed, color: fkColor, width: 16, height: 16 },
             data: {
               isDark,

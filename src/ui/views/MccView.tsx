@@ -47,10 +47,11 @@ export function MccView() {
       pairCounts.set(key, (pairCounts.get(key) ?? 0) + 1);
     }
 
+    const actorSize = { width: 180, height: 70 };
     return project.mcc.flows.map((f) => {
       const pSrc = posMap.get(f.sourceActorId) ?? { x: 0, y: 0 };
       const pTgt = posMap.get(f.targetActorId) ?? { x: 0, y: 0 };
-      const smart = pickSmartHandles(pSrc, pTgt);
+      const smart = pickSmartHandles(pSrc, pTgt, actorSize, actorSize);
       const isSelected = selectedItem?.id === f.id;
       const strokeColor = isSelected ? (isDark ? '#3B82F6' : '#2563EB') : isDark ? '#71717A' : '#64748B';
       const pairKey = [f.sourceActorId, f.targetActorId].sort().join('__');
@@ -63,8 +64,8 @@ export function MccView() {
         type: 'merise',
         source: f.sourceActorId,
         target: f.targetActorId,
-        sourceHandle: f.sourceHandle ?? smart.aHandle,
-        targetHandle: f.targetHandle ?? smart.bHandle,
+        sourceHandle: smart.aHandle,
+        targetHandle: smart.bHandle,
         selected: isSelected,
         markerEnd: { type: MarkerType.ArrowClosed, color: strokeColor, width: 16, height: 16 },
         data: {

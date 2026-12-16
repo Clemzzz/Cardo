@@ -43,9 +43,18 @@ export function computeAutoLayout(
   return positions;
 }
 
-export function pickSmartHandles(a: Position, b: Position): { aHandle: string; bHandle: string } {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
+export function pickSmartHandles(
+  a: Position,
+  b: Position,
+  aSize?: { width: number; height: number },
+  bSize?: { width: number; height: number }
+): { aHandle: string; bHandle: string } {
+  const ax = a.x + (aSize?.width ?? 0) / 2;
+  const ay = a.y + (aSize?.height ?? 0) / 2;
+  const bx = b.x + (bSize?.width ?? 0) / 2;
+  const by = b.y + (bSize?.height ?? 0) / 2;
+  const dx = bx - ax;
+  const dy = by - ay;
   if (Math.abs(dx) >= Math.abs(dy)) {
     return dx >= 0 ? { aHandle: 'right', bHandle: 'left' } : { aHandle: 'left', bHandle: 'right' };
   }

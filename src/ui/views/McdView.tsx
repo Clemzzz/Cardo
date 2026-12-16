@@ -96,8 +96,17 @@ export function McdView() {
 
   const edges: Edge[] = useMemo(() => {
     const list: Edge[] = [];
-    const entPos = new Map(project.mcd.entities.map((e) => [e.id, e.position]));
-    const assocPos = new Map(project.mcd.associations.map((a) => [a.id, a.position]));
+    const entMap = new Map(project.mcd.entities.map((e) => [e.id, e]));
+    const assocMap = new Map(project.mcd.associations.map((a) => [a.id, a]));
+    const getEntSize = (id: string) => {
+      const e = entMap.get(id);
+      return { width: 180, height: 42 + Math.max(1, e?.attributes.length ?? 0) * 22 };
+    };
+    const getAssocSize = (id: string) => {
+      const a = assocMap.get(id);
+      const count = a?.attributes.length ?? 0;
+      return { width: 130, height: count > 0 ? 44 + count * 20 : 40 };
+    };
 
     // Group links between the same entity/association pair so reflexive links arc cleanly apart
     const pairCounts = new Map<string, number>();
@@ -111,9 +120,9 @@ export function McdView() {
       const card = l.isRelativeIdentifier
         ? `(${l.cardinalityMin},${l.cardinalityMax})`
         : `${l.cardinalityMin},${l.cardinalityMax}`;
-      const pEnt = entPos.get(l.entityId) ?? { x: 0, y: 0 };
-      const pAssoc = assocPos.get(l.associationId) ?? { x: 0, y: 0 };
-      const smart = pickSmartHandles(pEnt, pAssoc);
+      const pEnt = entMap.get(l.entityId)?.position ?? { x: 0, y: 0 };
+      const pAssoc = assocMap.get(l.associationId)?.position ?? { x: 0, y: 0 };
+      const smart = pickSmartHandles(pEnt, pAssoc, getEntSize(l.entityId), getAssocSize(l.associationId));
       const pairKey = `${l.entityId}__${l.associationId}`;
       const parallelTotal = pairCounts.get(pairKey) ?? 1;
       const parallelIndex = pairSeen.get(pairKey) ?? 0;
@@ -124,8 +133,8 @@ export function McdView() {
         type: 'merise',
         source: l.entityId,
         target: l.associationId,
-        sourceHandle: l.entityHandle ?? smart.aHandle,
-        targetHandle: l.associationHandle ?? smart.bHandle,
+        sourceHandle: smart.aHandle,
+        targetHandle: smart.bHandle,
         selected: selectedItem?.id === l.id,
         data: {
           isDark,
@@ -142,8 +151,11 @@ export function McdView() {
     }
 
     for (const inh of project.mcd.inheritances) {
-      const pParent = entPos.get(inh.parentEntityId) ?? { x: 0, y: 0 };
-      const smartParent = pickSmartHandles(pParent, inh.position);
+      const pParent = entMap.get(inh.parentEntityId)?.position ?? { x: 0, y: 0 };
+      const smartParent = pickSmartHandles(pParent, inh.position, getEntSize(inh.parentEntityId), {
+        width: 46,
+        height: 40,
+      });
       list.push({
         id: `edge_inh_parent_${inh.id}`,
         type: 'merise',
@@ -159,8 +171,8 @@ export function McdView() {
         style: { strokeWidth: 2 },
       });
       for (const cid of inh.childEntityIds) {
-        const pChild = entPos.get(cid) ?? { x: 0, y: 0 };
-        const smartChild = pickSmartHandles(inh.position, pChild);
+        const pChild = entMap.get(cid)?.position ?? { x: 0, y: 0 };
+        const smartChild = pickSmartHandles(inh.position, pChild, { width: 46, height: 40 }, getEntSize(cid));
         const vertexHandle = pChild.x + 90 < inh.position.x + 23 ? 'bottom-left' : 'bottom-right';
         list.push({
           id: `edge_inh_child_${inh.id}_${cid}`,
@@ -182,9 +194,10 @@ export function McdView() {
 
     for (const cst of project.mcd.constraints) {
       const cstColor = isDark ? '#F59E0B' : '#D97706';
+      const cstSize = { width: 40, height: 40 };
       if (cst.associationId) {
-        const pAssoc = assocPos.get(cst.associationId) ?? { x: 0, y: 0 };
-        const smart = pickSmartHandles(cst.position, pAssoc);
+        const pAssoc = assocMap.get(cst.associationId)?.position ?? { x: 0, y: 0 };
+        const smart = pickSmartHandles(cst.position, pAssoc, cstSize, getAssocSize(cst.associationId));
         list.push({
           id: `edge_cst_assoc_${cst.id}`,
           type: 'merise',
@@ -197,8 +210,9 @@ export function McdView() {
         });
       }
       for (const sid of cst.sourceIds) {
-        const pSrc = entPos.get(sid) ?? assocPos.get(sid) ?? { x: 0, y: 0 };
-        const smart = pickSmartHandles(pSrc, cst.position);
+        const isEnt = entMap.has(sid);
+        const pSrc = (isEnt ? entMap.get(sid)?.position : assocMap.get(sid)?.position) ?? { x: 0, y: 0 };
+        const smart = pickSmartHandles(pSrc, cst.position, isEnt ? getEntSize(sid) : getAssocSize(sid), cstSize);
         list.push({
           id: `edge_cst_src_${cst.id}_${sid}`,
           type: 'merise',
@@ -211,8 +225,9 @@ export function McdView() {
         });
       }
       for (const tid of cst.targetIds) {
-        const pTgt = entPos.get(tid) ?? assocPos.get(tid) ?? { x: 0, y: 0 };
-        const smart = pickSmartHandles(cst.position, pTgt);
+        const isEnt = entMap.has(tid);
+        const pTgt = (isEnt ? entMap.get(tid)?.position : assocMap.get(tid)?.position) ?? { x: 0, y: 0 };
+        const smart = pickSmartHandles(cst.position, pTgt, cstSize, isEnt ? getEntSize(tid) : getAssocSize(tid));
         list.push({
           id: `edge_cst_tgt_${cst.id}_${tid}`,
           type: 'merise',
@@ -226,8 +241,8 @@ export function McdView() {
         });
       }
       for (const pid of cst.pivotEntityIds ?? []) {
-        const pPivot = entPos.get(pid) ?? { x: 0, y: 0 };
-        const smart = pickSmartHandles(pPivot, cst.position);
+        const pPivot = entMap.get(pid)?.position ?? { x: 0, y: 0 };
+        const smart = pickSmartHandles(pPivot, cst.position, getEntSize(pid), cstSize);
         list.push({
           id: `edge_cst_pivot_${cst.id}_${pid}`,
           type: 'merise',
