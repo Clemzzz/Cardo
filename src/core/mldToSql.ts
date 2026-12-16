@@ -101,15 +101,55 @@ export function mapLogicalTypeToSql(
   }
 }
 
+const SQL_RESERVED_WORDS = new Set([
+  'add', 'all', 'alter', 'and', 'any', 'as', 'asc', 'authorization',
+  'begin', 'between', 'both', 'by',
+  'case', 'cast', 'check', 'collate', 'column', 'comment', 'commit', 'connect', 'constraint', 'create', 'cross',
+  'current_date', 'current_time', 'current_timestamp', 'current_user', 'cursor',
+  'database', 'date', 'declare', 'default', 'delete', 'desc', 'distinct', 'drop',
+  'else', 'end', 'escape', 'except', 'exec', 'execute', 'exists',
+  'false', 'fetch', 'file', 'for', 'foreign', 'from', 'full', 'function',
+  'grant', 'group',
+  'having',
+  'identity', 'ilike', 'in', 'index', 'inner', 'insert', 'intersect', 'into', 'is',
+  'join',
+  'key',
+  'lateral', 'leading', 'left', 'level', 'like', 'limit', 'localtime', 'localtimestamp', 'lock',
+  'minus', 'mode', 'modify',
+  'natural', 'nocache', 'not', 'null', 'number',
+  'offset', 'on', 'online', 'only', 'option', 'or', 'order', 'outer', 'over',
+  'partition', 'pctfree', 'percent', 'pragma', 'primary', 'prior', 'procedure', 'public',
+  'range', 'recursive', 'references', 'rename', 'resource', 'return', 'returns', 'revoke', 'right', 'role',
+  'rollback', 'row', 'rownum', 'rows',
+  'savepoint', 'schema', 'select', 'sequence', 'session', 'session_user', 'set', 'share', 'similar', 'some',
+  'start', 'sysdate', 'system_user',
+  'table', 'then', 'time', 'timestamp', 'to', 'top', 'trailing', 'transaction', 'trigger', 'true', 'truncate',
+  'uid', 'union', 'unique', 'update', 'user', 'using',
+  'vacuum', 'validate', 'values', 'view',
+  'when', 'where', 'window', 'with',
+]);
+
+function formatSqlCommentLines(text: string): string[] {
+  return text.split(/\r?\n/).map((line) => `-- ${line}`);
+}
+
 function formatIdentifier(name: string, convention: NamingConvention, dialect: SqlDialect, quote: boolean): string {
-  const tokens = name
+  const ascii = name
+    .replace(/œ/g, 'oe')
+    .replace(/Œ/g, 'OE')
+    .replace(/æ/g, 'ae')
+    .replace(/Æ/g, 'AE')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const tokens = ascii
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .split('_')
     .filter(Boolean);
 
-  let formatted = name;
+  let formatted = '';
   if (tokens.length > 0) {
     if (convention === 'snake_case') {
       formatted = tokens.map((t) => t.toLowerCase()).join('_');
@@ -122,7 +162,14 @@ function formatIdentifier(name: string, convention: NamingConvention, dialect: S
     }
   }
 
-  if (!quote) return formatted;
+  if (!formatted) {
+    formatted = 'ident';
+  } else if (/^[0-9]/.test(formatted)) {
+    formatted = `_${formatted}`;
+  }
+
+  const mustQuote = quote || SQL_RESERVED_WORDS.has(formatted.toLowerCase());
+  if (!mustQuote) return formatted;
   if (dialect === 'mysql') return `\`${formatted}\``;
   if (dialect === 'sqlserver') return `[${formatted}]`;
   return `"${formatted}"`;
@@ -144,13 +191,23 @@ function buildCompositeFkClause(
     .join(', ');
   let clause = `FOREIGN KEY (${colList}) REFERENCES ${refTblId} (${refColList})`;
   const firstRef = cols[0].references;
-  if (firstRef?.onDelete && dialect !== 'oracle') {
-    clause += ` ON DELETE ${firstRef.onDelete}`;
-  } else if (firstRef?.onDelete === 'CASCADE' || firstRef?.onDelete === 'SET NULL') {
-    clause += ` ON DELETE ${firstRef.onDelete}`;
+  if (firstRef?.onDelete) {
+    if (dialect === 'oracle') {
+      if (firstRef.onDelete === 'CASCADE' || firstRef.onDelete === 'SET NULL') {
+        clause += ` ON DELETE ${firstRef.onDelete}`;
+      }
+    } else if (dialect === 'sqlserver') {
+      if (firstRef.onDelete !== 'RESTRICT') {
+        clause += ` ON DELETE ${firstRef.onDelete}`;
+      }
+    } else {
+      clause += ` ON DELETE ${firstRef.onDelete}`;
+    }
   }
   if (firstRef?.onUpdate && dialect !== 'oracle') {
-    clause += ` ON UPDATE ${firstRef.onUpdate}`;
+    if (dialect !== 'sqlserver' || firstRef.onUpdate !== 'RESTRICT') {
+      clause += ` ON UPDATE ${firstRef.onUpdate}`;
+    }
   }
   return clause;
 }
@@ -231,7 +288,7 @@ export function generateSqlDdl(
   for (const table of ordered) {
     const tName = fmt(table.name);
     if (options.includeComments && table.comment) {
-      lines.push(`-- ${table.comment}`);
+      lines.push(...formatSqlCommentLines(table.comment));
     }
 
     const bodyLines: string[] = [];
@@ -240,11 +297,11 @@ export function generateSqlDdl(
       const cName = fmt(col.name);
       const sqlType = mapLogicalTypeToSql(col.logicalType, dialect, col.length, col.precision);
       const parts = [`  ${cName} ${sqlType}`];
-      if (!col.nullable) parts.push('NOT NULL');
-      if (col.isUnique && !col.isPrimaryKey) parts.push('UNIQUE');
       if (col.defaultValue !== undefined && col.defaultValue.trim() !== '') {
         parts.push(`DEFAULT ${col.defaultValue}`);
       }
+      if (!col.nullable) parts.push('NOT NULL');
+      if (col.isUnique && !col.isPrimaryKey) parts.push('UNIQUE');
       bodyLines.push(parts.join(' '));
     }
 
@@ -340,7 +397,7 @@ export function generateSqlDdl(
   if (options.includeComments && nonCifConstraints.length > 0) {
     lines.push('-- Contraintes Merise 2 documentées (à appliquer côté applicatif ou triggers)');
     for (const c of nonCifConstraints) {
-      lines.push(`-- Contrainte Merise 2 [${c.type}] : ${c.label || c.id}`);
+      lines.push(...formatSqlCommentLines(`Contrainte Merise 2 [${c.type}] : ${c.label || c.id}`));
     }
     lines.push('');
   }

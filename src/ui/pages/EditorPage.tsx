@@ -50,8 +50,10 @@ class StudioErrorBoundary extends Component<{ children: ReactNode }, { error: Er
 }
 
 export default function EditorPage() {
-  const { activeView, theme } = useProjectStore();
-  const { kickedNotice, clearKickedNotice } = useCollabStore();
+  const activeView = useProjectStore((s) => s.activeView);
+  const theme = useProjectStore((s) => s.theme);
+  const kickedNotice = useCollabStore((s) => s.kickedNotice);
+  const clearKickedNotice = useCollabStore((s) => s.clearKickedNotice);
   const [sqlImportOpen, setSqlImportOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);

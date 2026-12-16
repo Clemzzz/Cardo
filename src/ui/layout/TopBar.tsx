@@ -36,22 +36,56 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const savedProjects = useSavedProjects();
   const hasProjects = savedProjects.length > 0;
-  const { status: collabStatus, roomId, peers } = useCollabStore();
-  const {
-    project,
-    activeView,
-    setActiveView,
-    canUndo,
-    canRedo,
-    undo,
-    redo,
-    theme,
-    toggleTheme,
-    loadProject,
-    resetToSample,
-    resetToEmpty,
-    updateMetadata,
-  } = useProjectStore();
+  const collabStatus = useCollabStore((s) => s.status);
+  const roomId = useCollabStore((s) => s.roomId);
+  const peers = useCollabStore((s) => s.peers);
+  const projectName = useProjectStore((s) => s.project.metadata.name);
+  const isMldStale = useProjectStore((s) => s.project.mld.isStale);
+  const activeView = useProjectStore((s) => s.activeView);
+  const setActiveView = useProjectStore((s) => s.setActiveView);
+  const canUndo = useProjectStore((s) => s.canUndo);
+  const canRedo = useProjectStore((s) => s.canRedo);
+  const undo = useProjectStore((s) => s.undo);
+  const redo = useProjectStore((s) => s.redo);
+  const theme = useProjectStore((s) => s.theme);
+  const toggleTheme = useProjectStore((s) => s.toggleTheme);
+  const loadProject = useProjectStore((s) => s.loadProject);
+  const resetToSample = useProjectStore((s) => s.resetToSample);
+  const resetToEmpty = useProjectStore((s) => s.resetToEmpty);
+  const updateMetadata = useProjectStore((s) => s.updateMetadata);
+
+  const confirmDestructiveProjectAction = (actionLabel: string): boolean => {
+    const { project } = useProjectStore.getState();
+    const hasContent =
+      project.mcd.entities.length > 0 ||
+      project.mcd.associations.length > 0 ||
+      project.dictionary.length > 0 ||
+      project.mld.tables.length > 0 ||
+      project.mcc.actors.length > 0 ||
+      project.mct.operations.length > 0;
+
+    if (roomId) {
+      return window.confirm(
+        `Session collaborative active (${roomId}) : ${actionLabel} remplacera le contenu partagé pour tous les participants. Continuer ?`
+      );
+    }
+    if (hasContent) {
+      return window.confirm(`${actionLabel} remplacera le projet en cours. Continuer ?`);
+    }
+    return true;
+  };
+
+  const handleResetToEmpty = () => {
+    if (confirmDestructiveProjectAction('Créer un nouveau projet vide')) {
+      resetToEmpty();
+    }
+  };
+
+  const handleResetToSample = () => {
+    if (confirmDestructiveProjectAction('Charger le projet exemple')) {
+      resetToSample();
+    }
+  };
 
   const isDark = theme === 'dark';
   const iconBtn = `p-1.5 rounded-lg transition cursor-pointer ${
@@ -98,12 +132,13 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
         </a>
 
         <input
-          value={project.metadata.name}
+          value={projectName}
           onChange={(e) => updateMetadata({ name: e.target.value })}
           className={`w-24 lg:w-28 xl:w-36 truncate rounded-lg px-2 py-1 text-[14px] xl:text-[15px] font-semibold tracking-tight bg-transparent transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 ${
             isDark ? 'hover:bg-white/5 text-[#F8FAFC]' : 'hover:bg-[#F8FAFC] text-[#0F172A]'
           }`}
           title="Nom du projet"
+          aria-label="Nom du projet"
         />
 
         {hasProjects && (
@@ -111,6 +146,7 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
             href="/"
             onClick={(e) => handleSpaNavigation(e, '/')}
             title="Voir mes projets sauvegardés"
+            aria-label="Voir mes projets sauvegardés"
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/40 ${
               isDark
                 ? 'border-[#3F3F46] bg-[#18181B] text-[#CBD5E1] hover:bg-[#27272A] hover:text-white'
@@ -125,10 +161,20 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
         <div className={`h-5 w-px mx-0.5 ${isDark ? 'bg-[#27272A]' : 'bg-[#E2E8F0]'}`} />
 
         <div className="flex items-center gap-0.5">
-          <button onClick={resetToEmpty} title="Nouveau projet vide" className={iconBtn}>
+          <button
+            onClick={handleResetToEmpty}
+            title="Nouveau projet vide"
+            aria-label="Nouveau projet vide"
+            className={iconBtn}
+          >
             <FilePlus2 className="h-4 w-4" />
           </button>
-          <button onClick={() => fileInputRef.current?.click()} title="Ouvrir (.merise.json, .mcd, .mlr, .ws)" className={iconBtn}>
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            title="Ouvrir (.merise.json, .mcd, .mlr, .ws)"
+            aria-label="Ouvrir un projet (.merise.json, .mcd, .mlr, .ws)"
+            className={iconBtn}
+          >
             <FolderOpen className="h-4 w-4" />
           </button>
           <input
@@ -138,10 +184,20 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
             onChange={handleOpenFile}
             className="hidden"
           />
-          <button onClick={resetToSample} title="Charger le projet exemple" className={iconBtn}>
+          <button
+            onClick={handleResetToSample}
+            title="Charger le projet exemple"
+            aria-label="Charger le projet exemple"
+            className={iconBtn}
+          >
             <Sparkles className="h-4 w-4" />
           </button>
-          <button onClick={onOpenSqlImport} title="Importer un script SQL" className={iconBtn}>
+          <button
+            onClick={onOpenSqlImport}
+            title="Importer un script SQL"
+            aria-label="Importer un script SQL"
+            className={iconBtn}
+          >
             <Upload className="h-4 w-4" />
           </button>
         </div>
@@ -156,7 +212,7 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
         >
           {TABS.map((tab) => {
             const active = activeView === tab.id;
-            const showStale = tab.id === 'mld' && project.mld.isStale;
+            const showStale = tab.id === 'mld' && isMldStale;
             return (
               <button
                 key={tab.id}
@@ -207,10 +263,22 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
         )}
 
         <div className="flex items-center gap-0.5">
-          <button onClick={undo} disabled={!canUndo} title="Annuler (Ctrl+Z)" className={`${iconBtn} disabled:opacity-30`}>
+          <button
+            onClick={undo}
+            disabled={!canUndo}
+            title="Annuler (Ctrl+Z)"
+            aria-label="Annuler (Ctrl+Z)"
+            className={`${iconBtn} disabled:opacity-30`}
+          >
             <Undo2 className="h-4 w-4" />
           </button>
-          <button onClick={redo} disabled={!canRedo} title="Rétablir (Ctrl+Y)" className={`${iconBtn} disabled:opacity-30`}>
+          <button
+            onClick={redo}
+            disabled={!canRedo}
+            title="Rétablir (Ctrl+Y)"
+            aria-label="Rétablir (Ctrl+Y)"
+            className={`${iconBtn} disabled:opacity-30`}
+          >
             <Redo2 className="h-4 w-4" />
           </button>
         </div>
@@ -218,6 +286,7 @@ export function TopBar({ onOpenSqlImport, onOpenCollab }: TopBarProps) {
         <button
           onClick={toggleTheme}
           title={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+          aria-label={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
           className={iconBtn}
         >
           {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

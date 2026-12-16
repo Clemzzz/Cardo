@@ -65,8 +65,8 @@ export function MldView() {
             type: 'merise',
             source: t.id,
             target: c.references.tableId,
-            sourceHandle: smart.aHandle,
-            targetHandle: smart.bHandle,
+            sourceHandle: c.references.sourceHandle ?? smart.aHandle,
+            targetHandle: c.references.targetHandle ?? smart.bHandle,
             markerEnd: { type: MarkerType.ArrowClosed, color: fkColor, width: 16, height: 16 },
             data: {
               isDark,
@@ -85,11 +85,14 @@ export function MldView() {
 
   const onReconnect = useCallback(
     (oldEdge: Edge, newConnection: Connection) => {
-      const parts = oldEdge.id.split('__');
-      if (parts.length !== 3) return;
-      const [, tableId, colId] = parts;
+      if (!oldEdge.id.startsWith('fk__')) return;
+      const tableId = oldEdge.source;
       const tbl = project.mld.tables.find((t) => t.id === tableId);
-      if (!tbl || newConnection.source !== tableId || newConnection.target !== oldEdge.target) return;
+      const prefix = `fk__${tableId}__`;
+      if (!tbl || !oldEdge.id.startsWith(prefix)) return;
+      const colId = oldEdge.id.slice(prefix.length);
+      if (!colId || newConnection.source !== tableId || newConnection.target !== oldEdge.target) return;
+      if (!tbl.columns.some((c) => c.id === colId && c.references)) return;
       const updatedCols = tbl.columns.map((c) =>
         c.id === colId && c.references
           ? {

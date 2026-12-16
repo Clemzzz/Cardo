@@ -10,7 +10,7 @@ interface JoinRoomModalProps {
 }
 
 export function JoinRoomModal({ roomId, onJoined, onCancel }: JoinRoomModalProps) {
-  const { theme } = useProjectStore();
+  const theme = useProjectStore((s) => s.theme);
   const { userName, userColor, setUserName, setUserColor, joinRoom } = useCollabStore();
   const [nameInput, setNameInput] = useState(userName.startsWith('Membre-') ? '' : userName);
 
@@ -36,6 +36,9 @@ export function JoinRoomModal({ roomId, onJoined, onCancel }: JoinRoomModalProps
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-[2px] p-4">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="join-room-modal-title"
         onSubmit={handleSubmit}
         className={`w-full max-w-sm rounded-xl border shadow-2xl overflow-hidden ${
           isDark
@@ -50,7 +53,9 @@ export function JoinRoomModal({ roomId, onJoined, onCancel }: JoinRoomModalProps
         >
           <img src="/logo.png" alt="Cardo" className="h-8 w-8 object-contain shrink-0" />
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold leading-tight truncate">Rejoindre la session</h2>
+            <h2 id="join-room-modal-title" className="text-[15px] font-semibold leading-tight truncate">
+              Rejoindre la session
+            </h2>
             <p className={`text-xs mt-0.5 flex items-center gap-1 ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
               <Users className="h-3 w-3 shrink-0" />
               <span className="font-mono truncate">{roomId}</span>
@@ -90,7 +95,9 @@ export function JoinRoomModal({ roomId, onJoined, onCancel }: JoinRoomModalProps
                     userColor === c ? 'ring-2 ring-offset-2 ring-[#2563EB] scale-105' : 'opacity-75 hover:opacity-100'
                   }`}
                   style={{ backgroundColor: c }}
-                  title="Choisir cette couleur"
+                  title={`Choisir la couleur ${c}`}
+                  aria-label={`Choisir la couleur ${c}`}
+                  aria-pressed={userColor === c}
                 />
               ))}
             </div>

@@ -26,6 +26,16 @@ export function downloadBinaryFile(filename: string, bytes: Uint8Array, mime = '
   URL.revokeObjectURL(url);
 }
 
+const EXCLUDED_EXPORT_SELECTOR =
+  '.react-flow__controls, .react-flow__minimap, .react-flow__panel, .react-flow__attribution, .pointer-events-none.z-40';
+
+function shouldIncludeExportNode(node: Node): boolean {
+  if (node instanceof Element && node.matches(EXCLUDED_EXPORT_SELECTOR)) {
+    return false;
+  }
+  return true;
+}
+
 export async function exportCanvasElement(
   element: HTMLElement | null,
   format: 'png' | 'svg',
@@ -33,19 +43,30 @@ export async function exportCanvasElement(
   backgroundColor: string
 ): Promise<boolean> {
   if (!element) return false;
+  const options =
+    format === 'png'
+      ? { backgroundColor, pixelRatio: 2, filter: shouldIncludeExportNode }
+      : { backgroundColor, filter: shouldIncludeExportNode };
+
+  const render = (opts: typeof options & { skipFonts?: boolean }) =>
+    format === 'png' ? toPng(element, opts) : toSvg(element, opts);
+
+  let dataUrl: string;
   try {
-    const dataUrl =
-      format === 'png'
-        ? await toPng(element, { backgroundColor, pixelRatio: 2 })
-        : await toSvg(element, { backgroundColor });
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = `${filename}.${format}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    return true;
+    dataUrl = await render(options);
   } catch {
-    return false;
+    try {
+      dataUrl = await render({ ...options, skipFonts: true });
+    } catch {
+      return false;
+    }
   }
+
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = `${filename}.${format}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  return true;
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Keyboard } from 'lucide-react';
 import { useProjectStore, type ActiveView, type SelectedItemKind } from '../../store/useProjectStore';
 import { validateProject } from '../../core/validator';
@@ -31,10 +31,25 @@ interface DiagnosticsPanelProps {
 
 export function DiagnosticsPanel({ onOpenShortcuts }: DiagnosticsPanelProps) {
   const [expanded, setExpanded] = useState(false);
-  const { project, theme, setActiveView, setSelectedItem } = useProjectStore();
+  const project = useProjectStore((s) => s.project);
+  const theme = useProjectStore((s) => s.theme);
+  const setActiveView = useProjectStore((s) => s.setActiveView);
+  const setSelectedItem = useProjectStore((s) => s.setSelectedItem);
   const isDark = theme === 'dark';
 
-  const diagnostics = useMemo(() => validateProject(project), [project]);
+  const [diagnostics, setDiagnostics] = useState<ValidationDiagnostic[]>(() => validateProject(project));
+  const isFirstRender = useRef(true);
+
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDiagnostics(validateProject(project));
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [project]);
   const errorCount = diagnostics.filter((d) => d.severity === 'error').length;
   const warnCount = diagnostics.filter((d) => d.severity === 'warning').length;
 

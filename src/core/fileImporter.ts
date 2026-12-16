@@ -1,6 +1,5 @@
 import { parseProjectJson } from './persistence';
 import type { MeriseProject } from './types';
-import { importWinDesignMcd, importWinDesignMlr, parseWinDesignWorkspace } from './winDesignCodec';
 
 export type ImportedProjectResult =
   | { ok: true; project: MeriseProject; targetView?: 'mcd' | 'mld' }
@@ -11,18 +10,21 @@ export async function importProjectFile(file: File): Promise<ImportedProjectResu
 
   try {
     if (lower.endsWith('.mcd') || lower.endsWith('.mcd.bak')) {
+      const { importWinDesignMcd } = await import('./winDesignCodec');
       const buffer = await file.arrayBuffer();
       const project = importWinDesignMcd(new Uint8Array(buffer), file.name);
       return { ok: true, project, targetView: 'mcd' };
     }
 
     if (lower.endsWith('.mlr') || lower.endsWith('.mlr.bak')) {
+      const { importWinDesignMlr } = await import('./winDesignCodec');
       const buffer = await file.arrayBuffer();
       const project = importWinDesignMlr(new Uint8Array(buffer), file.name);
       return { ok: true, project, targetView: 'mld' };
     }
 
     if (lower.endsWith('.ws') || lower.endsWith('.ws.bak')) {
+      const { parseWinDesignWorkspace } = await import('./winDesignCodec');
       const text = await file.text();
       const ws = parseWinDesignWorkspace(text);
       const list = ws.files.map((f) => `• ${f.label} (${f.filename})`).join('\n');

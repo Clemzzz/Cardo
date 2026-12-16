@@ -34,9 +34,9 @@
 
 ## Stack technique
 
-- **Frontend** : React 19, TypeScript, Vite 6, Tailwind CSS 4, React Flow (`@xyflow/react`), Dagre, Zustand, Lucide Icons
+- **Frontend** : React 19, TypeScript, Vite 6, Tailwind CSS 4, React Flow (`@xyflow/react`), ELK (elkjs), Zustand, Lucide Icons
 - **Collaboration temps réel** : Yjs (CRDT) + serveur WebSocket Node.js (`ws`)
-- **Tests** : Vitest (37 tests unitaires couvrant le moteur Merise, le codec Win'Design, le store et la synchro Yjs)
+- **Tests** : Vitest (plus de 65 tests unitaires couvrant le moteur Merise, le codec Win'Design, le store et la synchro Yjs)
 
 ---
 

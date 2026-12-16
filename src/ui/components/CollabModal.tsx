@@ -19,7 +19,7 @@ const VIEW_LABELS: Record<string, string> = {
 };
 
 export function CollabModal({ open, onClose }: CollabModalProps) {
-  const { theme } = useProjectStore();
+  const theme = useProjectStore((s) => s.theme);
   const {
     status,
     roomId,
@@ -82,6 +82,9 @@ export function CollabModal({ open, onClose }: CollabModalProps) {
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="collab-modal-title"
         className={`w-full max-w-md rounded-xl border shadow-2xl overflow-hidden ${
           isDark
             ? 'bg-[#18181B] border-[#27272A] text-[#F1F5F9]'
@@ -103,7 +106,9 @@ export function CollabModal({ open, onClose }: CollabModalProps) {
               <Users className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-[15px] font-semibold leading-tight">Collaboration temps réel</h2>
+              <h2 id="collab-modal-title" className="text-[15px] font-semibold leading-tight">
+                Collaboration temps réel
+              </h2>
               <p className={`text-xs ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
                 Éditez ce projet Merise à plusieurs (SAE / équipe)
               </p>
@@ -111,6 +116,8 @@ export function CollabModal({ open, onClose }: CollabModalProps) {
           </div>
           <button
             onClick={onClose}
+            title="Fermer"
+            aria-label="Fermer la fenêtre de collaboration"
             className={`p-1.5 rounded-lg cursor-pointer transition ${
               isDark ? 'text-[#94A3B8] hover:bg-white/10' : 'text-[#64748B] hover:bg-[#F1F5F9]'
             }`}
@@ -133,13 +140,16 @@ export function CollabModal({ open, onClose }: CollabModalProps) {
               <div className="flex items-center gap-1 shrink-0">
                 {COLLAB_COLORS.map((c) => (
                   <button
+                    type="button"
                     key={c}
                     onClick={() => setUserColor(c)}
                     className={`h-6 w-6 rounded-full cursor-pointer transition ${
                       userColor === c ? 'ring-2 ring-offset-2 ring-[#2563EB]' : 'opacity-70 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: c }}
-                    title="Couleur du curseur"
+                    title={`Couleur du curseur (${c})`}
+                    aria-label={`Couleur du curseur ${c}`}
+                    aria-pressed={userColor === c}
                   />
                 ))}
               </div>
@@ -302,6 +312,7 @@ export function CollabModal({ open, onClose }: CollabModalProps) {
                             <button
                               onClick={() => kickPeer(p.clientId)}
                               title={`Expulser ${p.state.name}`}
+                              aria-label={`Expulser ${p.state.name}`}
                               className="p-1 rounded-md text-[#94A3B8] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer transition"
                             >
                               <UserX className="h-3.5 w-3.5" />

@@ -41,7 +41,7 @@ const GROUPS: { title: string; items: { keys: string[]; label: string }[] }[] = 
 ];
 
 export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
-  const { theme } = useProjectStore();
+  const theme = useProjectStore((s) => s.theme);
   if (!open) return null;
 
   const isDark = theme === 'dark';
@@ -54,6 +54,9 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="shortcuts-modal-title"
         className={`w-full max-w-lg rounded-xl border shadow-2xl overflow-hidden ${
           isDark
             ? 'bg-[#18181B] border-[#27272A] text-[#F1F5F9]'
@@ -74,7 +77,9 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
               <Keyboard className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-[15px] font-semibold leading-tight">Raccourcis clavier</h2>
+              <h2 id="shortcuts-modal-title" className="text-[15px] font-semibold leading-tight">
+                Raccourcis clavier
+              </h2>
               <p className={`text-xs ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
                 Désactivés automatiquement lors de la saisie dans un champ texte
               </p>
@@ -82,6 +87,8 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
           </div>
           <button
             onClick={onClose}
+            title="Fermer"
+            aria-label="Fermer les raccourcis clavier"
             className={`p-1.5 rounded-lg cursor-pointer transition ${
               isDark ? 'text-[#94A3B8] hover:bg-white/10' : 'text-[#64748B] hover:bg-[#F1F5F9]'
             }`}

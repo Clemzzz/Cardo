@@ -95,14 +95,19 @@ export function extractRoomId(input: string): string {
 }
 
 // Runtime session references (kept outside Zustand state to avoid serialization/re-render issues)
+const LOCAL_UPDATE_FLUSH_MS = 40;
 const REMOTE_UPDATE_THROTTLE_MS = 50;
 const AWARENESS_FLUSH_INTERVAL_MS = 33;
 
 let activeSocket: WebSocket | null = null;
 let activeDoc: Y.Doc | null = null;
 let projectUnsub: (() => void) | null = null;
-let pingTimer: number | null = null;
-let reconnectTimer: number | null = null;
+let pingTimer: ReturnType<typeof setInterval> | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingLocalUpdates: Uint8Array[] = [];
+let localUpdateFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let lastLocalUpdateSentAt = 0;
+let resyncReplyTimer: ReturnType<typeof setTimeout> | null = null;
 let remoteSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let lastRemoteSyncAt = 0;
 let awarenessFlushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -111,16 +116,44 @@ let isApplyingRemote = false;
 let shouldReconnect = false;
 let lastCursorSentAt = 0;
 
+function flushPendingLocalUpdates() {
+  if (localUpdateFlushTimer !== null) {
+    clearTimeout(localUpdateFlushTimer);
+    localUpdateFlushTimer = null;
+  }
+  if (pendingLocalUpdates.length === 0) return;
+  if (!activeSocket || activeSocket.readyState !== WebSocket.OPEN) return;
+  const updates = pendingLocalUpdates;
+  pendingLocalUpdates = [];
+  const merged = updates.length === 1 ? updates[0] : Y.mergeUpdates(updates);
+  lastLocalUpdateSentAt = Date.now();
+  activeSocket.send(
+    JSON.stringify({
+      type: 'update',
+      update: uint8ToBase64(merged),
+    })
+  );
+}
+
 function cleanupRuntime(keepReconnect = false) {
   if (!keepReconnect) shouldReconnect = false;
   if (pingTimer !== null) {
-    window.clearInterval(pingTimer);
+    clearInterval(pingTimer);
     pingTimer = null;
   }
   if (reconnectTimer !== null) {
-    window.clearTimeout(reconnectTimer);
+    clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+  if (localUpdateFlushTimer !== null) {
+    clearTimeout(localUpdateFlushTimer);
+    localUpdateFlushTimer = null;
+  }
+  if (resyncReplyTimer !== null) {
+    clearTimeout(resyncReplyTimer);
+    resyncReplyTimer = null;
+  }
+  pendingLocalUpdates = [];
   if (remoteSyncTimer !== null) {
     clearTimeout(remoteSyncTimer);
     remoteSyncTimer = null;
@@ -201,8 +234,7 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
 
     const baseUrl = get().serverUrl.replace(/\/$/, '') || getDefaultWsBaseUrl();
     const storedHostToken = getStoredHostToken(cleanRoom);
-    const tokenQuery = storedHostToken ? `?hostToken=${encodeURIComponent(storedHostToken)}` : '';
-    const wsUrl = `${baseUrl}/${encodeURIComponent(cleanRoom)}${tokenQuery}`;
+    const wsUrl = `${baseUrl}/${encodeURIComponent(cleanRoom)}`;
 
     set({
       roomId: cleanRoom,
@@ -216,12 +248,15 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
 
     doc.on('update', (update: Uint8Array, origin: unknown) => {
       if (origin === 'remote') return;
-      if (activeSocket && activeSocket.readyState === WebSocket.OPEN) {
-        activeSocket.send(
-          JSON.stringify({
-            type: 'update',
-            update: uint8ToBase64(update),
-          })
+      pendingLocalUpdates.push(update);
+      const now = Date.now();
+      const elapsed = now - lastLocalUpdateSentAt;
+      if (elapsed >= LOCAL_UPDATE_FLUSH_MS && localUpdateFlushTimer === null) {
+        flushPendingLocalUpdates();
+      } else if (localUpdateFlushTimer === null) {
+        localUpdateFlushTimer = setTimeout(
+          flushPendingLocalUpdates,
+          Math.max(5, LOCAL_UPDATE_FLUSH_MS - elapsed)
         );
       }
     });
@@ -236,8 +271,11 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
     activeSocket = ws;
 
     ws.onopen = () => {
+      if (storedHostToken && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'claim-host', hostToken: storedHostToken }));
+      }
       // Keep-alive ping every 25s (prevents Render/Nginx idle timeout)
-      pingTimer = window.setInterval(() => {
+      pingTimer = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'ping' }));
         }
@@ -345,6 +383,47 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
         return;
       }
 
+      if (msg.type === 'resync-needed' && typeof msg.update === 'string') {
+        try {
+          const bytes = base64ToUint8(msg.update);
+          if (bytes.length > 0) {
+            Y.applyUpdate(doc, bytes, 'remote');
+          }
+          const remoteProj = readProjectFromYDoc(doc);
+          if (remoteProj) {
+            isApplyingRemote = true;
+            try {
+              useProjectStore.getState().applyRemoteProject(remoteProj, { skipClone: true });
+            } finally {
+              isApplyingRemote = false;
+            }
+          }
+          if (resyncReplyTimer === null) {
+            resyncReplyTimer = setTimeout(() => {
+              resyncReplyTimer = null;
+              if (doc !== activeDoc || !activeSocket || activeSocket.readyState !== WebSocket.OPEN) {
+                return;
+              }
+              if (localUpdateFlushTimer !== null) {
+                clearTimeout(localUpdateFlushTimer);
+                localUpdateFlushTimer = null;
+              }
+              pendingLocalUpdates = [];
+              lastLocalUpdateSentAt = Date.now();
+              activeSocket.send(
+                JSON.stringify({
+                  type: 'update',
+                  update: uint8ToBase64(Y.encodeStateAsUpdate(doc)),
+                })
+              );
+            }, 100);
+          }
+        } catch {
+          // Ignore invalid resync payload
+        }
+        return;
+      }
+
       if (msg.type === 'update' && typeof msg.update === 'string') {
         try {
           const bytes = base64ToUint8(msg.update);
@@ -417,7 +496,7 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
 
     ws.onclose = (event) => {
       if (pingTimer !== null) {
-        window.clearInterval(pingTimer);
+        clearInterval(pingTimer);
         pingTimer = null;
       }
       if (!shouldReconnect || event.code === 4001 || event.code === 4002 || event.code === 4003) {
@@ -427,7 +506,7 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
       }
       set({ status: 'reconnecting', peers: [] });
       const delay = Math.min(1000 * Math.pow(1.5, attempt), 8000);
-      reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = setTimeout(() => {
         if (shouldReconnect && get().roomId) {
           connect(get().roomId!, attempt + 1);
         }
@@ -487,6 +566,7 @@ export const useCollabStore = create<CollabStoreState>((set, get) => {
     },
 
     leaveRoom: () => {
+      flushPendingLocalUpdates();
       useProjectStore.getState().flushRemotePersistence();
       cleanupRuntime(false);
       if (typeof window !== 'undefined') {

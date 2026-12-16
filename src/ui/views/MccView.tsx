@@ -74,8 +74,8 @@ export function MccView() {
         type: 'merise',
         source: f.sourceActorId,
         target: f.targetActorId,
-        sourceHandle: smart.aHandle,
-        targetHandle: smart.bHandle,
+        sourceHandle: f.sourceHandle ?? smart.aHandle,
+        targetHandle: f.targetHandle ?? smart.bHandle,
         selected: isSelected,
         markerEnd: { type: MarkerType.ArrowClosed, color: strokeColor, width: 16, height: 16 },
         data: {

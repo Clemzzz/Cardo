@@ -103,9 +103,59 @@ describe('validateProject & importMctOperationsIntoMot', () => {
     expect(codes.has('MCC_SELF_LOOP')).toBe(true);
     expect(codes.has('MCT_OP_NO_EMISSION')).toBe(true);
     expect(codes.has('MCT_SYNC_SINGLE_INPUT')).toBe(true);
+    expect(codes.has('MOT_TASK_NO_PHASE')).toBe(true);
     expect(codes.has('MOT_TASK_NO_WORKSTATION')).toBe(true);
     expect(codes.has('MOT_BROKEN_CRUD_ENTITY')).toBe(true);
     expect(codes.has('MOT_BROKEN_MCT_LINK')).toBe(true);
+  });
+
+  it('reports MOT_TASK_NO_PHASE error when a MOT task has empty or non-existent phaseId', () => {
+    const p = createEmptyProject();
+    p.mot.phases = [{ id: 'ph_1', periodLabel: 'Matin', order: 1 }];
+    p.mot.workstations = [{ id: 'ws_1', name: 'Comptabilité', order: 1 }];
+    p.mot.tasks = [
+      {
+        id: 'tk_ok',
+        phaseId: 'ph_1',
+        workstationId: 'ws_1',
+        name: 'Tâche valide',
+        mode: 'manual',
+        actions: [],
+        emissionRules: [],
+        triggerEvents: [],
+        resultEvents: [],
+        crudLinks: [],
+      },
+      {
+        id: 'tk_empty_phase',
+        phaseId: '',
+        workstationId: 'ws_1',
+        name: 'Sans phase',
+        mode: 'manual',
+        actions: [],
+        emissionRules: [],
+        triggerEvents: [],
+        resultEvents: [],
+        crudLinks: [],
+      },
+      {
+        id: 'tk_deleted_phase',
+        phaseId: 'ph_deleted',
+        workstationId: 'ws_1',
+        name: 'Phase supprimée',
+        mode: 'automated',
+        actions: [],
+        emissionRules: [],
+        triggerEvents: [],
+        resultEvents: [],
+        crudLinks: [],
+      },
+    ];
+
+    const phaseDiags = validateProject(p).filter((d) => d.code === 'MOT_TASK_NO_PHASE');
+    expect(phaseDiags).toHaveLength(2);
+    expect(phaseDiags.map((d) => d.targetId)).toEqual(['tk_empty_phase', 'tk_deleted_phase']);
+    expect(phaseDiags.every((d) => d.severity === 'error' && d.model === 'mot')).toBe(true);
   });
 
   it('imports MCT operations into MOT without duplicating already-linked operations', () => {

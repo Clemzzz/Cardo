@@ -144,8 +144,8 @@ export function McdView() {
         type: 'merise',
         source: l.entityId,
         target: l.associationId,
-        sourceHandle: smart.aHandle,
-        targetHandle: smart.bHandle,
+        sourceHandle: l.entityHandle ?? smart.aHandle,
+        targetHandle: l.associationHandle ?? smart.bHandle,
         selected: selectedItem?.id === l.id,
         data: {
           isDark,

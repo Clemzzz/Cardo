@@ -70,63 +70,76 @@ export interface SelectedItem {
 }
 
 const MAX_HISTORY = 50;
+const LOCAL_SAVE_DEBOUNCE_MS = 350;
+const LOCAL_SAVE_MAX_WAIT_MS = 2000;
 const REMOTE_SAVE_DEBOUNCE_MS = 1500;
 const REMOTE_SAVE_MAX_WAIT_MS = 5000;
+const POSITION_GESTURE_WINDOW_MS = 400;
+const EDIT_COALESCE_WINDOW_MS = 500;
 
-let pendingRemotePersistProject: MeriseProject | null = null;
-let remotePersistTimer: ReturnType<typeof setTimeout> | null = null;
-let firstRemotePersistDirtyAt: number | null = null;
-let remotePersistUnloadBound = false;
-
-function cancelPendingRemotePersist(): void {
-  if (remotePersistTimer !== null) {
-    clearTimeout(remotePersistTimer);
-    remotePersistTimer = null;
-  }
-  pendingRemotePersistProject = null;
-  firstRemotePersistDirtyAt = null;
+interface HistoryEntry {
+  before: MeriseProject;
+  after: MeriseProject;
 }
 
-function flushPendingRemotePersist(): void {
-  if (remotePersistTimer !== null) {
-    clearTimeout(remotePersistTimer);
-    remotePersistTimer = null;
+let pendingPersistProject: MeriseProject | null = null;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let firstPersistDirtyAt: number | null = null;
+let persistUnloadBound = false;
+
+function cancelPendingPersist(): void {
+  if (persistTimer !== null) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
   }
-  const toSave = pendingRemotePersistProject;
-  pendingRemotePersistProject = null;
-  firstRemotePersistDirtyAt = null;
+  pendingPersistProject = null;
+  firstPersistDirtyAt = null;
+}
+
+function flushPendingPersist(): void {
+  if (persistTimer !== null) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  const toSave = pendingPersistProject;
+  pendingPersistProject = null;
+  firstPersistDirtyAt = null;
   if (toSave) {
     saveProjectToLibrary(toSave);
   }
 }
 
-function ensureRemotePersistUnloadHook(): void {
-  if (remotePersistUnloadBound || typeof window === 'undefined') return;
-  remotePersistUnloadBound = true;
-  window.addEventListener('pagehide', flushPendingRemotePersist);
-  window.addEventListener('beforeunload', flushPendingRemotePersist);
+function ensurePersistUnloadHook(): void {
+  if (persistUnloadBound || typeof window === 'undefined') return;
+  persistUnloadBound = true;
+  window.addEventListener('pagehide', flushPendingPersist);
+  window.addEventListener('beforeunload', flushPendingPersist);
 }
 
-function scheduleRemotePersist(project: MeriseProject): void {
-  ensureRemotePersistUnloadHook();
-  pendingRemotePersistProject = project;
+function schedulePersist(
+  project: MeriseProject,
+  debounceMs = LOCAL_SAVE_DEBOUNCE_MS,
+  maxWaitMs = LOCAL_SAVE_MAX_WAIT_MS
+): void {
+  ensurePersistUnloadHook();
+  pendingPersistProject = project;
   const now = Date.now();
-  if (firstRemotePersistDirtyAt === null) {
-    firstRemotePersistDirtyAt = now;
+  if (firstPersistDirtyAt === null) {
+    firstPersistDirtyAt = now;
   }
 
-  if (now - firstRemotePersistDirtyAt >= REMOTE_SAVE_MAX_WAIT_MS) {
-    flushPendingRemotePersist();
+  if (now - firstPersistDirtyAt >= maxWaitMs) {
+    flushPendingPersist();
     return;
   }
 
-  if (remotePersistTimer !== null) {
-    clearTimeout(remotePersistTimer);
+  if (persistTimer !== null) {
+    clearTimeout(persistTimer);
   }
-  const remainingMaxWait = Math.max(50, REMOTE_SAVE_MAX_WAIT_MS - (now - firstRemotePersistDirtyAt));
-  const delay = Math.min(REMOTE_SAVE_DEBOUNCE_MS, remainingMaxWait);
-  remotePersistTimer = setTimeout(() => {
-    flushPendingRemotePersist();
+  const remainingMaxWait = Math.max(50, maxWaitMs - (now - firstPersistDirtyAt));
+  const delay = Math.min(debounceMs, remainingMaxWait);
+  persistTimer = setTimeout(() => {
+    flushPendingPersist();
   }, delay);
 }
 
@@ -168,8 +181,196 @@ function loadInitialProjectState(): { project: MeriseProject; isPersisted: boole
   }
 }
 
+function cloneDeep<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 function cloneProject(p: MeriseProject): MeriseProject {
-  return JSON.parse(JSON.stringify(p)) as MeriseProject;
+  return cloneDeep(p);
+}
+
+function applyCollectionDelta<T extends { id: string }>(current: T[], from: T[], to: T[]): T[] {
+  const fromJson = JSON.stringify(from);
+  const toJson = JSON.stringify(to);
+  if (fromJson === toJson) {
+    return cloneDeep(current);
+  }
+  if (JSON.stringify(current) === fromJson) {
+    return cloneDeep(to);
+  }
+
+  const fromMap = new Map(from.map((item) => [item.id, item]));
+  const toMap = new Map(to.map((item) => [item.id, item]));
+
+  const removedIds = new Set<string>();
+  for (const id of fromMap.keys()) {
+    if (!toMap.has(id)) {
+      removedIds.add(id);
+    }
+  }
+
+  const modifiedMap = new Map<string, T>();
+  for (const [id, toItem] of toMap.entries()) {
+    const fromItem = fromMap.get(id);
+    if (fromItem !== undefined && JSON.stringify(fromItem) !== JSON.stringify(toItem)) {
+      modifiedMap.set(id, toItem);
+    }
+  }
+
+  const result: T[] = [];
+  for (const item of current) {
+    if (removedIds.has(item.id)) continue;
+    const modified = modifiedMap.get(item.id);
+    if (modified !== undefined) {
+      result.push(cloneDeep(modified));
+    } else {
+      result.push(cloneDeep(item));
+    }
+  }
+
+  for (let toIdx = 0; toIdx < to.length; toIdx++) {
+    const toItem = to[toIdx];
+    if (fromMap.has(toItem.id)) continue;
+    if (result.some((r) => r.id === toItem.id)) continue;
+
+    let inserted = false;
+    for (let prevIdx = toIdx - 1; prevIdx >= 0; prevIdx--) {
+      const anchorIdx = result.findIndex((r) => r.id === to[prevIdx].id);
+      if (anchorIdx !== -1) {
+        result.splice(anchorIdx + 1, 0, cloneDeep(toItem));
+        inserted = true;
+        break;
+      }
+    }
+    if (!inserted) {
+      for (let nextIdx = toIdx + 1; nextIdx < to.length; nextIdx++) {
+        const anchorIdx = result.findIndex((r) => r.id === to[nextIdx].id);
+        if (anchorIdx !== -1) {
+          result.splice(anchorIdx, 0, cloneDeep(toItem));
+          inserted = true;
+          break;
+        }
+      }
+    }
+    if (!inserted) {
+      result.push(cloneDeep(toItem));
+    }
+  }
+
+  return result;
+}
+
+function applyRecordDelta<T extends Record<string, any>>(current: T, from: T, to: T): T {
+  const fromJson = JSON.stringify(from);
+  const toJson = JSON.stringify(to);
+  if (fromJson === toJson) {
+    return cloneDeep(current);
+  }
+  if (JSON.stringify(current) === fromJson) {
+    return cloneDeep(to);
+  }
+
+  const result: Record<string, any> = cloneDeep(current);
+  for (const key of Object.keys(from)) {
+    if (!(key in to)) {
+      delete result[key];
+    }
+  }
+  for (const key of Object.keys(to)) {
+    if (!(key in from) || JSON.stringify(from[key]) !== JSON.stringify(to[key])) {
+      result[key] = to[key] === undefined ? undefined : cloneDeep(to[key]);
+    }
+  }
+  return result as T;
+}
+
+export function applyProjectDelta(
+  current: MeriseProject,
+  from: MeriseProject,
+  to: MeriseProject
+): MeriseProject {
+  if (current === from || JSON.stringify(current) === JSON.stringify(from)) {
+    return cloneProject(to);
+  }
+
+  const nextMcd: MeriseProject['mcd'] = {
+    ...cloneDeep(current.mcd),
+    entities: applyCollectionDelta(current.mcd.entities, from.mcd.entities, to.mcd.entities),
+    associations: applyCollectionDelta(current.mcd.associations, from.mcd.associations, to.mcd.associations),
+    links: applyCollectionDelta(current.mcd.links, from.mcd.links, to.mcd.links),
+    inheritances: applyCollectionDelta(current.mcd.inheritances, from.mcd.inheritances, to.mcd.inheritances),
+    constraints: applyCollectionDelta(current.mcd.constraints, from.mcd.constraints, to.mcd.constraints),
+    notes: applyCollectionDelta(current.mcd.notes, from.mcd.notes, to.mcd.notes),
+  };
+
+  const nextMetadata = applyRecordDelta(current.metadata, from.metadata, to.metadata);
+  nextMetadata.updatedAt = new Date().toISOString();
+
+  const nextMldScalar = cloneDeep(current.mld);
+  for (const key of Object.keys(to.mld) as (keyof MeriseProject['mld'])[]) {
+    if (key === 'tables' || key === 'manualOverrides' || key === 'isStale') continue;
+    if (JSON.stringify(from.mld[key]) !== JSON.stringify(to.mld[key])) {
+      (nextMldScalar as any)[key] = cloneDeep(to.mld[key]);
+    }
+  }
+  let nextIsStale = current.mld.isStale;
+  if (from.mld.isStale !== to.mld.isStale) {
+    if (!to.mld.isStale && JSON.stringify(nextMcd) !== JSON.stringify(to.mcd)) {
+      nextIsStale = current.mld.isStale;
+    } else {
+      nextIsStale = to.mld.isStale;
+    }
+  }
+
+  const nextMld: MeriseProject['mld'] = {
+    ...nextMldScalar,
+    isStale: nextIsStale,
+    tables: applyCollectionDelta(current.mld.tables, from.mld.tables, to.mld.tables),
+    manualOverrides: applyRecordDelta(
+      current.mld.manualOverrides,
+      from.mld.manualOverrides,
+      to.mld.manualOverrides
+    ),
+  };
+
+  const nextMpd: MeriseProject['mpd'] = {
+    ...cloneDeep(current.mpd),
+    dialect: from.mpd.dialect !== to.mpd.dialect ? to.mpd.dialect : current.mpd.dialect,
+    options: applyRecordDelta(current.mpd.options, from.mpd.options, to.mpd.options),
+    tableOptions: applyRecordDelta(current.mpd.tableOptions, from.mpd.tableOptions, to.mpd.tableOptions),
+  };
+
+  const nextMcc: MeriseProject['mcc'] = {
+    ...cloneDeep(current.mcc),
+    actors: applyCollectionDelta(current.mcc.actors, from.mcc.actors, to.mcc.actors),
+    flows: applyCollectionDelta(current.mcc.flows, from.mcc.flows, to.mcc.flows),
+  };
+
+  const nextMct: MeriseProject['mct'] = {
+    ...cloneDeep(current.mct),
+    events: applyCollectionDelta(current.mct.events, from.mct.events, to.mct.events),
+    syncs: applyCollectionDelta(current.mct.syncs, from.mct.syncs, to.mct.syncs),
+    operations: applyCollectionDelta(current.mct.operations, from.mct.operations, to.mct.operations),
+  };
+
+  const nextMot: MeriseProject['mot'] = {
+    ...cloneDeep(current.mot),
+    workstations: applyCollectionDelta(current.mot.workstations, from.mot.workstations, to.mot.workstations),
+    phases: applyCollectionDelta(current.mot.phases, from.mot.phases, to.mot.phases),
+    tasks: applyCollectionDelta(current.mot.tasks, from.mot.tasks, to.mot.tasks),
+  };
+
+  return {
+    ...cloneDeep(current),
+    metadata: nextMetadata,
+    dictionary: applyCollectionDelta(current.dictionary, from.dictionary, to.dictionary),
+    mcd: nextMcd,
+    mld: nextMld,
+    mpd: nextMpd,
+    mcc: nextMcc,
+    mct: nextMct,
+    mot: nextMot,
+  };
 }
 
 function toCode(name: string): string {
@@ -319,11 +520,35 @@ interface ProjectStoreState {
 }
 
 export const useProjectStore = create<ProjectStoreState>((set, get) => {
+  let pastEntries: HistoryEntry[] = [];
+  let futureEntries: HistoryEntry[] = [];
+  let lastCoalesceKey: string | null = null;
+  let lastCoalesceAt = 0;
+
+  function resetHistoryTracking() {
+    pastEntries = [];
+    futureEntries = [];
+    lastCoalesceKey = null;
+    lastCoalesceAt = 0;
+  }
+
   function commit(
     updater: (draft: MeriseProject) => void,
-    options: { markMldStale?: boolean; recordHistory?: boolean } = {}
+    options: {
+      markMldStale?: boolean;
+      recordHistory?: boolean;
+      coalesceKey?: string;
+      coalesceWindowMs?: number;
+      debounceSave?: boolean;
+    } = {}
   ) {
-    const { markMldStale = false, recordHistory = true } = options;
+    const {
+      markMldStale = false,
+      recordHistory = true,
+      coalesceKey,
+      coalesceWindowMs = EDIT_COALESCE_WINDOW_MS,
+      debounceSave = Boolean(coalesceKey) || !recordHistory,
+    } = options;
     const prev = get().project;
     const next = cloneProject(prev);
     updater(next);
@@ -331,12 +556,37 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     if (markMldStale) {
       next.mld.isStale = true;
     }
-    cancelPendingRemotePersist();
-    saveProjectToLibrary(next);
+
+    const wasPersisted = get().isPersisted;
+    if (!wasPersisted || !debounceSave) {
+      cancelPendingPersist();
+      saveProjectToLibrary(next);
+    } else {
+      schedulePersist(next, LOCAL_SAVE_DEBOUNCE_MS, LOCAL_SAVE_MAX_WAIT_MS);
+    }
 
     if (recordHistory) {
-      const past = [...get().past, prev].slice(-MAX_HISTORY);
-      set({ project: next, isPersisted: true, past, future: [], canUndo: true, canRedo: false });
+      const now = Date.now();
+      const canCoalesce =
+        Boolean(coalesceKey) &&
+        coalesceKey === lastCoalesceKey &&
+        now - lastCoalesceAt <= coalesceWindowMs &&
+        pastEntries.length > 0;
+
+      if (canCoalesce) {
+        const top = pastEntries[pastEntries.length - 1];
+        top.after = prev === top.after ? next : applyProjectDelta(top.after, prev, next);
+        lastCoalesceAt = now;
+        futureEntries = [];
+        set({ project: next, isPersisted: true, future: [], canUndo: true, canRedo: false });
+      } else {
+        pastEntries = [...pastEntries, { before: prev, after: next }].slice(-MAX_HISTORY);
+        futureEntries = [];
+        lastCoalesceKey = coalesceKey ?? null;
+        lastCoalesceAt = coalesceKey ? now : 0;
+        const past = [...get().past, prev].slice(-MAX_HISTORY);
+        set({ project: next, isPersisted: true, past, future: [], canUndo: true, canRedo: false });
+      }
     } else {
       set({ project: next, isPersisted: true });
     }
@@ -366,35 +616,61 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
 
     undo: () => {
       cancelLayoutAnimation();
+      lastCoalesceKey = null;
+      lastCoalesceAt = 0;
       const { past, project, future } = get();
-      if (past.length === 0) return;
-      const previous = past[past.length - 1];
+      if (past.length === 0 && pastEntries.length === 0) return;
+
+      let restored: MeriseProject;
+      if (pastEntries.length > 0) {
+        const entry = pastEntries[pastEntries.length - 1];
+        pastEntries = pastEntries.slice(0, -1);
+        futureEntries = [entry, ...futureEntries].slice(0, MAX_HISTORY);
+        restored = applyProjectDelta(project, entry.after, entry.before);
+      } else {
+        restored = cloneProject(past[past.length - 1]);
+      }
+
       const newPast = past.slice(0, -1);
       const newFuture = [project, ...future].slice(0, MAX_HISTORY);
-      if (get().isPersisted) saveProjectToLibrary(previous);
+      cancelPendingPersist();
+      if (get().isPersisted) saveProjectToLibrary(restored);
       set({
-        project: previous,
+        project: restored,
         past: newPast,
         future: newFuture,
-        canUndo: newPast.length > 0,
+        canUndo: pastEntries.length > 0 || newPast.length > 0,
         canRedo: true,
       });
     },
 
     redo: () => {
       cancelLayoutAnimation();
+      lastCoalesceKey = null;
+      lastCoalesceAt = 0;
       const { past, project, future } = get();
-      if (future.length === 0) return;
-      const next = future[0];
+      if (future.length === 0 && futureEntries.length === 0) return;
+
+      let reapplied: MeriseProject;
+      if (futureEntries.length > 0) {
+        const entry = futureEntries[0];
+        futureEntries = futureEntries.slice(1);
+        pastEntries = [...pastEntries, entry].slice(-MAX_HISTORY);
+        reapplied = applyProjectDelta(project, entry.before, entry.after);
+      } else {
+        reapplied = cloneProject(future[0]);
+      }
+
       const newFuture = future.slice(1);
       const newPast = [...past, project].slice(-MAX_HISTORY);
-      if (get().isPersisted) saveProjectToLibrary(next);
+      cancelPendingPersist();
+      if (get().isPersisted) saveProjectToLibrary(reapplied);
       set({
-        project: next,
+        project: reapplied,
         past: newPast,
         future: newFuture,
         canUndo: true,
-        canRedo: newFuture.length > 0,
+        canRedo: futureEntries.length > 0 || newFuture.length > 0,
       });
     },
 
@@ -577,12 +853,16 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMetadata: (patch) =>
-      commit((d) => {
-        Object.assign(d.metadata, patch);
-      }),
+      commit(
+        (d) => {
+          Object.assign(d.metadata, patch);
+        },
+        { coalesceKey: 'edit:metadata' }
+      ),
 
     loadProject: (project) => {
-      cancelPendingRemotePersist();
+      flushPendingPersist();
+      resetHistoryTracking();
       const copy = cloneProject(project);
       if (!copy.metadata.id || copy.metadata.id === 'proj_gestion_commandes') {
         copy.metadata.id = createId('proj');
@@ -601,9 +881,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     openSavedProject: (id) => {
-      cancelPendingRemotePersist();
+      flushPendingPersist();
       const loaded = loadSavedProject(id);
       if (!loaded) return false;
+      resetHistoryTracking();
       setActiveProjectId(loaded.metadata.id);
       set({
         project: loaded,
@@ -620,16 +901,17 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     applyRemoteProject: (project, options) => {
       cancelLayoutAnimation();
       const next = options?.skipClone ? project : cloneProject(project);
-      scheduleRemotePersist(next);
+      schedulePersist(next, REMOTE_SAVE_DEBOUNCE_MS, REMOTE_SAVE_MAX_WAIT_MS);
       set({ project: next, isPersisted: true });
     },
 
     flushRemotePersistence: () => {
-      flushPendingRemotePersist();
+      flushPendingPersist();
     },
 
     resetToSample: () => {
-      cancelPendingRemotePersist();
+      flushPendingPersist();
+      resetHistoryTracking();
       const sample = createSampleProjectCopy();
       set({
         project: sample,
@@ -643,7 +925,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     resetToEmpty: () => {
-      cancelPendingRemotePersist();
+      flushPendingPersist();
+      resetHistoryTracking();
       const empty = createEmptyProject();
       set({
         project: empty,
@@ -686,7 +969,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           const entry = d.dictionary.find((e) => e.id === id);
           if (entry) Object.assign(entry, patch);
         },
-        { markMldStale: true }
+        { markMldStale: true, coalesceKey: `edit:dictionary:${id}` }
       ),
 
     deleteDictionaryEntry: (id) =>
@@ -766,7 +1049,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           const ent = d.mcd.entities.find((e) => e.id === id);
           if (ent) Object.assign(ent, patch);
         },
-        { markMldStale: true }
+        { markMldStale: true, coalesceKey: `edit:mcd-entity:${id}` }
       ),
 
     deleteMcdEntity: (id) => {
@@ -895,7 +1178,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           const assoc = d.mcd.associations.find((a) => a.id === id);
           if (assoc) Object.assign(assoc, patch);
         },
-        { markMldStale: true }
+        { markMldStale: true, coalesceKey: `edit:mcd-association:${id}` }
       ),
 
     deleteMcdAssociation: (id) => {
@@ -1065,7 +1348,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           const link = d.mcd.links.find((l) => l.id === id);
           if (link) Object.assign(link, patch);
         },
-        { markMldStale: true }
+        { markMldStale: true, coalesceKey: `edit:mcd-link:${id}` }
       ),
 
     deleteMcdLink: (id) => {
@@ -1115,7 +1398,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           const inh = d.mcd.inheritances.find((i) => i.id === id);
           if (inh) Object.assign(inh, patch);
         },
-        { markMldStale: true }
+        { markMldStale: true, coalesceKey: `edit:mcd-inheritance:${id}` }
       ),
 
     deleteMcdInheritance: (id) => {
@@ -1165,7 +1448,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           const c = d.mcd.constraints.find((item) => item.id === id);
           if (c) Object.assign(c, patch);
         },
-        { markMldStale: true }
+        { markMldStale: true, coalesceKey: `edit:mcd-constraint:${id}` }
       ),
 
     deleteMcdConstraint: (id) => {
@@ -1204,10 +1487,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMcdNote: (id, patch) =>
-      commit((d) => {
-        const n = d.mcd.notes.find((item) => item.id === id);
-        if (n) Object.assign(n, patch);
-      }),
+      commit(
+        (d) => {
+          const n = d.mcd.notes.find((item) => item.id === id);
+          if (n) Object.assign(n, patch);
+        },
+        { coalesceKey: `edit:mcd-note:${id}` }
+      ),
 
     deleteMcdNote: (id) => {
       commit((d) => {
@@ -1216,17 +1502,33 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       if (get().selectedItem?.id === id) set({ selectedItem: null });
     },
 
-    applyMcdPositions: (positions) =>
+    applyMcdPositions: (positions) => {
+      const mcd = get().project.mcd;
+      const changed = (p: Position, next?: Position) =>
+        Boolean(next && (p.x !== next.x || p.y !== next.y));
+      const hasChange =
+        mcd.entities.some((e) => changed(e.position, positions[e.id])) ||
+        mcd.associations.some((a) => changed(a.position, positions[a.id])) ||
+        mcd.inheritances.some((i) => changed(i.position, positions[i.id])) ||
+        mcd.constraints.some((c) => changed(c.position, positions[c.id])) ||
+        mcd.notes.some((n) => changed(n.position, positions[n.id]));
+      if (!hasChange) return;
+
       commit(
         (d) => {
-          for (const e of d.mcd.entities) if (positions[e.id]) e.position = positions[e.id];
-          for (const a of d.mcd.associations) if (positions[a.id]) a.position = positions[a.id];
-          for (const i of d.mcd.inheritances) if (positions[i.id]) i.position = positions[i.id];
-          for (const c of d.mcd.constraints) if (positions[c.id]) c.position = positions[c.id];
-          for (const n of d.mcd.notes) if (positions[n.id]) n.position = positions[n.id];
+          for (const e of d.mcd.entities) if (positions[e.id]) e.position = { ...positions[e.id] };
+          for (const a of d.mcd.associations) if (positions[a.id]) a.position = { ...positions[a.id] };
+          for (const i of d.mcd.inheritances) if (positions[i.id]) i.position = { ...positions[i.id] };
+          for (const c of d.mcd.constraints) if (positions[c.id]) c.position = { ...positions[c.id] };
+          for (const n of d.mcd.notes) if (positions[n.id]) n.position = { ...positions[n.id] };
         },
-        { recordHistory: false }
-      ),
+        {
+          coalesceKey: 'pos:mcd',
+          coalesceWindowMs: POSITION_GESTURE_WINDOW_MS,
+          debounceSave: true,
+        }
+      );
+    },
 
     // MLD
     syncMldFromMcd: () =>
@@ -1269,26 +1571,29 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMldTable: (id, patch) =>
-      commit((d) => {
-        const tbl = d.mld.tables.find((t) => t.id === id);
-        if (!tbl) return;
-        Object.assign(tbl, patch);
-        if (patch.position) {
-          d.mld.manualOverrides[id] = {
-            ...d.mld.manualOverrides[id],
-            position: { ...patch.position },
-          };
-        }
-        if (patch.columns) {
-          const fkActions: Record<string, { onDelete?: any; onUpdate?: any }> = {};
-          for (const c of tbl.columns) {
-            if (c.isForeignKey && c.references) {
-              fkActions[c.name] = { onDelete: c.references.onDelete, onUpdate: c.references.onUpdate };
-            }
+      commit(
+        (d) => {
+          const tbl = d.mld.tables.find((t) => t.id === id);
+          if (!tbl) return;
+          Object.assign(tbl, patch);
+          if (patch.position) {
+            d.mld.manualOverrides[id] = {
+              ...d.mld.manualOverrides[id],
+              position: { ...patch.position },
+            };
           }
-          d.mld.manualOverrides[id] = { ...d.mld.manualOverrides[id], fkActions };
-        }
-      }),
+          if (patch.columns) {
+            const fkActions: Record<string, { onDelete?: any; onUpdate?: any }> = {};
+            for (const c of tbl.columns) {
+              if (c.isForeignKey && c.references) {
+                fkActions[c.name] = { onDelete: c.references.onDelete, onUpdate: c.references.onUpdate };
+              }
+            }
+            d.mld.manualOverrides[id] = { ...d.mld.manualOverrides[id], fkActions };
+          }
+        },
+        { coalesceKey: `edit:mld-table:${id}` }
+      ),
 
     deleteMldTable: (id) => {
       commit((d) => {
@@ -1320,18 +1625,31 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         };
       }),
 
-    applyMldPositions: (positions) =>
+    applyMldPositions: (positions) => {
+      const hasChange = get().project.mld.tables.some(
+        (t) => positions[t.id] && (t.position.x !== positions[t.id].x || t.position.y !== positions[t.id].y)
+      );
+      if (!hasChange) return;
+
       commit(
         (d) => {
           for (const t of d.mld.tables) {
             if (positions[t.id]) {
-              t.position = positions[t.id];
-              d.mld.manualOverrides[t.id] = { ...d.mld.manualOverrides[t.id], position: positions[t.id] };
+              t.position = { ...positions[t.id] };
+              d.mld.manualOverrides[t.id] = {
+                ...d.mld.manualOverrides[t.id],
+                position: { ...positions[t.id] },
+              };
             }
           }
         },
-        { recordHistory: false }
-      ),
+        {
+          coalesceKey: 'pos:mld',
+          coalesceWindowMs: POSITION_GESTURE_WINDOW_MS,
+          debounceSave: true,
+        }
+      );
+    },
 
     // MPD & SQL Reverse
     setMpdDialect: (dialect) =>
@@ -1340,14 +1658,20 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       }),
 
     updateMpdOptions: (patch) =>
-      commit((d) => {
-        Object.assign(d.mpd.options, patch);
-      }),
+      commit(
+        (d) => {
+          Object.assign(d.mpd.options, patch);
+        },
+        { coalesceKey: 'edit:mpd-options' }
+      ),
 
     updateMpdTableOptions: (tableId, patch) =>
-      commit((d) => {
-        d.mpd.tableOptions[tableId] = { ...d.mpd.tableOptions[tableId], ...patch };
-      }),
+      commit(
+        (d) => {
+          d.mpd.tableOptions[tableId] = { ...d.mpd.tableOptions[tableId], ...patch };
+        },
+        { coalesceKey: `edit:mpd-table-options:${tableId}` }
+      ),
 
     importSql: (sql, mode) => {
       const { mld, warnings } = parseSqlToMld(sql);
@@ -1401,10 +1725,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMccActor: (id, patch) =>
-      commit((d) => {
-        const act = d.mcc.actors.find((a) => a.id === id);
-        if (act) Object.assign(act, patch);
-      }),
+      commit(
+        (d) => {
+          const act = d.mcc.actors.find((a) => a.id === id);
+          if (act) Object.assign(act, patch);
+        },
+        { coalesceKey: `edit:mcc-actor:${id}` }
+      ),
 
     deleteMccActor: (id) => {
       commit((d) => {
@@ -1432,10 +1759,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMccFlow: (id, patch) =>
-      commit((d) => {
-        const f = d.mcc.flows.find((fl) => fl.id === id);
-        if (f) Object.assign(f, patch);
-      }),
+      commit(
+        (d) => {
+          const f = d.mcc.flows.find((fl) => fl.id === id);
+          if (f) Object.assign(f, patch);
+        },
+        { coalesceKey: `edit:mcc-flow:${id}` }
+      ),
 
     deleteMccFlow: (id) => {
       commit((d) => {
@@ -1444,13 +1774,23 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       if (get().selectedItem?.id === id) set({ selectedItem: null });
     },
 
-    applyMccPositions: (positions) =>
+    applyMccPositions: (positions) => {
+      const hasChange = get().project.mcc.actors.some(
+        (a) => positions[a.id] && (a.position.x !== positions[a.id].x || a.position.y !== positions[a.id].y)
+      );
+      if (!hasChange) return;
+
       commit(
         (d) => {
-          for (const a of d.mcc.actors) if (positions[a.id]) a.position = positions[a.id];
+          for (const a of d.mcc.actors) if (positions[a.id]) a.position = { ...positions[a.id] };
         },
-        { recordHistory: false }
-      ),
+        {
+          coalesceKey: 'pos:mcc',
+          coalesceWindowMs: POSITION_GESTURE_WINDOW_MS,
+          debounceSave: true,
+        }
+      );
+    },
 
     // MCT
     addMctEvent: (name = 'Nouvel événement', kind = 'trigger', position) => {
@@ -1479,10 +1819,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMctEvent: (id, patch) =>
-      commit((d) => {
-        const ev = d.mct.events.find((e) => e.id === id);
-        if (ev) Object.assign(ev, patch);
-      }),
+      commit(
+        (d) => {
+          const ev = d.mct.events.find((e) => e.id === id);
+          if (ev) Object.assign(ev, patch);
+        },
+        { coalesceKey: `edit:mct-event:${id}` }
+      ),
 
     deleteMctEvent: (id) => {
       commit((d) => {
@@ -1521,10 +1864,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMctSync: (id, patch) =>
-      commit((d) => {
-        const s = d.mct.syncs.find((sy) => sy.id === id);
-        if (s) Object.assign(s, patch);
-      }),
+      commit(
+        (d) => {
+          const s = d.mct.syncs.find((sy) => sy.id === id);
+          if (s) Object.assign(s, patch);
+        },
+        { coalesceKey: `edit:mct-sync:${id}` }
+      ),
 
     deleteMctSync: (id) => {
       commit((d) => {
@@ -1560,10 +1906,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMctOperation: (id, patch) =>
-      commit((d) => {
-        const op = d.mct.operations.find((o) => o.id === id);
-        if (op) Object.assign(op, patch);
-      }),
+      commit(
+        (d) => {
+          const op = d.mct.operations.find((o) => o.id === id);
+          if (op) Object.assign(op, patch);
+        },
+        { coalesceKey: `edit:mct-operation:${id}` }
+      ),
 
     deleteMctOperation: (id) => {
       commit((d) => {
@@ -1573,15 +1922,29 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       if (get().selectedItem?.id === id) set({ selectedItem: null });
     },
 
-    applyMctPositions: (positions) =>
+    applyMctPositions: (positions) => {
+      const mct = get().project.mct;
+      const changed = (p: Position, next?: Position) =>
+        Boolean(next && (p.x !== next.x || p.y !== next.y));
+      const hasChange =
+        mct.events.some((e) => changed(e.position, positions[e.id])) ||
+        mct.syncs.some((s) => changed(s.position, positions[s.id])) ||
+        mct.operations.some((o) => changed(o.position, positions[o.id]));
+      if (!hasChange) return;
+
       commit(
         (d) => {
-          for (const e of d.mct.events) if (positions[e.id]) e.position = positions[e.id];
-          for (const s of d.mct.syncs) if (positions[s.id]) s.position = positions[s.id];
-          for (const o of d.mct.operations) if (positions[o.id]) o.position = positions[o.id];
+          for (const e of d.mct.events) if (positions[e.id]) e.position = { ...positions[e.id] };
+          for (const s of d.mct.syncs) if (positions[s.id]) s.position = { ...positions[s.id] };
+          for (const o of d.mct.operations) if (positions[o.id]) o.position = { ...positions[o.id] };
         },
-        { recordHistory: false }
-      ),
+        {
+          coalesceKey: 'pos:mct',
+          coalesceWindowMs: POSITION_GESTURE_WINDOW_MS,
+          debounceSave: true,
+        }
+      );
+    },
 
     applyViewLayout: (view, positions) => {
       if (Object.keys(positions).length === 0) return;
@@ -1671,15 +2034,29 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMotWorkstation: (id, patch) =>
-      commit((d) => {
-        const ws = d.mot.workstations.find((w) => w.id === id);
-        if (ws) Object.assign(ws, patch);
-      }),
+      commit(
+        (d) => {
+          const ws = d.mot.workstations.find((w) => w.id === id);
+          if (ws) Object.assign(ws, patch);
+        },
+        { coalesceKey: `edit:mot-workstation:${id}` }
+      ),
 
-    deleteMotWorkstation: (id) =>
+    deleteMotWorkstation: (id) => {
+      const removedTaskIds = new Set(
+        get()
+          .project.mot.tasks.filter((t) => t.workstationId === id)
+          .map((t) => t.id)
+      );
       commit((d) => {
         d.mot.workstations = d.mot.workstations.filter((w) => w.id !== id);
-      }),
+        d.mot.tasks = d.mot.tasks.filter((t) => t.workstationId !== id);
+      });
+      const sel = get().selectedItem;
+      if (sel?.kind === 'mot-task' && removedTaskIds.has(sel.id)) {
+        set({ selectedItem: null });
+      }
+    },
 
     addMotPhase: (periodLabel = 'Nouvelle période') => {
       const id = createId('ph');
@@ -1690,15 +2067,29 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMotPhase: (id, patch) =>
-      commit((d) => {
-        const ph = d.mot.phases.find((p) => p.id === id);
-        if (ph) Object.assign(ph, patch);
-      }),
+      commit(
+        (d) => {
+          const ph = d.mot.phases.find((p) => p.id === id);
+          if (ph) Object.assign(ph, patch);
+        },
+        { coalesceKey: `edit:mot-phase:${id}` }
+      ),
 
-    deleteMotPhase: (id) =>
+    deleteMotPhase: (id) => {
+      const removedTaskIds = new Set(
+        get()
+          .project.mot.tasks.filter((t) => t.phaseId === id)
+          .map((t) => t.id)
+      );
       commit((d) => {
         d.mot.phases = d.mot.phases.filter((p) => p.id !== id);
-      }),
+        d.mot.tasks = d.mot.tasks.filter((t) => t.phaseId !== id);
+      });
+      const sel = get().selectedItem;
+      if (sel?.kind === 'mot-task' && removedTaskIds.has(sel.id)) {
+        set({ selectedItem: null });
+      }
+    },
 
     addMotTask: (phaseId, workstationId, name = 'Nouvelle tâche', mode = 'manual') => {
       const id = createId('task');
@@ -1721,10 +2112,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     updateMotTask: (id, patch) =>
-      commit((d) => {
-        const t = d.mot.tasks.find((item) => item.id === id);
-        if (t) Object.assign(t, patch);
-      }),
+      commit(
+        (d) => {
+          const t = d.mot.tasks.find((item) => item.id === id);
+          if (t) Object.assign(t, patch);
+        },
+        { coalesceKey: `edit:mot-task:${id}` }
+      ),
 
     deleteMotTask: (id) => {
       commit((d) => {

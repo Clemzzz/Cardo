@@ -19,9 +19,12 @@ function makeTempDir() {
   return dir;
 }
 
-function connectWs(url: string): Promise<{ ws: any; firstMessage: any }> {
+function connectWs(
+  url: string,
+  wsOptions?: Record<string, unknown>
+): Promise<{ ws: any; firstMessage: any }> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(url, wsOptions);
     const timer = setTimeout(() => reject(new Error('WebSocket connect timeout')), 5000);
     ws.once('message', (raw: unknown) => {
       clearTimeout(timer);
@@ -180,6 +183,260 @@ describe('collab-server hardening & room eviction', () => {
     expect(fs.statSync(filePath).size).toBeGreaterThan(0);
 
     ws.close();
+  });
+
+  it('rejects cross-origin WebSocket upgrades with 403 while allowing loopback and matching origins, and sets HTTP security/cache headers', async () => {
+    const dataDir = makeTempDir();
+    const distDir = makeTempDir();
+    fs.mkdirSync(path.join(distDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><html><body>App</body></html>');
+    fs.writeFileSync(path.join(distDir, 'assets', 'app-abc123.js'), 'console.log("ok");');
+
+    const srv = createCollabServer({ dataDir, distDir });
+    activeServers.push(srv);
+    const addr = (await srv.start(0, '127.0.0.1')) as { port: number };
+    const wsUrl = `ws://127.0.0.1:${addr.port}/ws/origin-room`;
+
+    // Cross-origin upgrade from evil.example must be rejected with 403
+    const evilAttempt = new Promise<number | Error>((resolve) => {
+      const ws = new WebSocket(wsUrl, { origin: 'https://evil.example' });
+      ws.once('unexpected-response', (_req: unknown, res: { statusCode?: number; resume?: () => void }) => {
+        res.resume?.();
+        ws.terminate();
+        resolve(res.statusCode ?? 0);
+      });
+      ws.once('error', (err: Error) => {
+        resolve(err);
+      });
+      ws.once('open', () => {
+        ws.close();
+        resolve(200);
+      });
+    });
+    const evilResult = await evilAttempt;
+    if (typeof evilResult === 'number') {
+      expect(evilResult).toBe(403);
+    } else {
+      expect(evilResult).toBeInstanceOf(Error);
+    }
+
+    // Loopback cross-port origin (e.g. Vite dev server localhost:5173 -> 127.0.0.1:port) succeeds
+    const loopbackClient = await connectWs(wsUrl, { origin: 'http://localhost:5173' });
+    expect(loopbackClient.firstMessage.type).toBe('sync');
+    loopbackClient.ws.close();
+
+    // Matching host origin succeeds
+    const sameHostClient = await connectWs(wsUrl, { origin: `http://127.0.0.1:${addr.port}` });
+    expect(sameHostClient.firstMessage.type).toBe('sync');
+    sameHostClient.ws.close();
+
+    // Verify HTTP security headers and Cache-Control for index.html vs assets/
+    const htmlRes = await fetch(`http://127.0.0.1:${addr.port}/`);
+    expect(htmlRes.status).toBe(200);
+    expect(htmlRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(htmlRes.headers.get('x-frame-options')).toBe('DENY');
+    expect(htmlRes.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(htmlRes.headers.get('cache-control')).toBe('no-cache');
+
+    const assetRes = await fetch(`http://127.0.0.1:${addr.port}/assets/app-abc123.js`);
+    expect(assetRes.status).toBe(200);
+    expect(assetRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(assetRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+  });
+
+  it('promotes the remaining peer via host succession on disconnect and restores original host via claim-host', async () => {
+    const dataDir = makeTempDir();
+    const srv = createCollabServer({ dataDir });
+    activeServers.push(srv);
+    const addr = (await srv.start(0, '127.0.0.1')) as { port: number };
+    const wsUrl = `ws://127.0.0.1:${addr.port}/ws/succession-room`;
+
+    const host1 = await connectWs(wsUrl);
+    expect(host1.firstMessage.type).toBe('sync');
+    expect(host1.firstMessage.isHost).toBe(true);
+    const originalHostToken = host1.firstMessage.hostToken;
+    expect(typeof originalHostToken).toBe('string');
+    expect(originalHostToken.length).toBeGreaterThan(10);
+
+    const peer2 = await connectWs(wsUrl);
+    expect(peer2.firstMessage.type).toBe('sync');
+    expect(peer2.firstMessage.isHost).toBe(false);
+    expect(peer2.firstMessage.hostClientId).toBe(host1.firstMessage.clientId);
+    const peer2Id = peer2.firstMessage.clientId;
+
+    const peer2Promoted = new Promise<any>((resolve) => {
+      peer2.ws.on('message', (raw: unknown) => {
+        const msg = JSON.parse(String(raw));
+        if (msg.type === 'host-changed') resolve(msg);
+      });
+    });
+
+    // Original host disconnects; peer2 should be promoted automatically
+    host1.ws.close();
+    const promotedMsg = await peer2Promoted;
+    expect(promotedMsg.hostClientId).toBe(peer2Id);
+
+    // Original host reconnects without ?hostToken in URL and claims host via message
+    const hostRejoined = await connectWs(wsUrl);
+    const rejoinedId = hostRejoined.firstMessage.clientId;
+    expect(hostRejoined.firstMessage.isHost).toBe(false);
+    expect(hostRejoined.firstMessage.hostClientId).toBe(peer2Id);
+
+    const hostClaimedOnRejoined = new Promise<any>((resolve) => {
+      hostRejoined.ws.on('message', (raw: unknown) => {
+        const msg = JSON.parse(String(raw));
+        if (msg.type === 'host-changed') resolve(msg);
+      });
+    });
+    const hostClaimedOnPeer2 = new Promise<any>((resolve) => {
+      peer2.ws.on('message', (raw: unknown) => {
+        const msg = JSON.parse(String(raw));
+        if (msg.type === 'host-changed' && msg.hostClientId === rejoinedId) resolve(msg);
+      });
+    });
+
+    hostRejoined.ws.send(JSON.stringify({ type: 'claim-host', hostToken: originalHostToken }));
+
+    const [claimedA, claimedB] = await Promise.all([hostClaimedOnRejoined, hostClaimedOnPeer2]);
+    expect(claimedA.hostClientId).toBe(rejoinedId);
+    expect(claimedB.hostClientId).toBe(rejoinedId);
+
+    peer2.ws.close();
+    hostRejoined.ws.close();
+  });
+
+  it('recovers from rate-limited update bursts via resync-needed without permanent CRDT divergence', async () => {
+    const dataDir = makeTempDir();
+    const srv = createCollabServer({ dataDir, maxUpdatesPerSec: 3 });
+    activeServers.push(srv);
+    const addr = (await srv.start(0, '127.0.0.1')) as { port: number };
+    const wsUrl = `ws://127.0.0.1:${addr.port}/ws/rate-resync-room`;
+
+    const c1 = await connectWs(wsUrl);
+    const c2 = await connectWs(wsUrl);
+
+    const doc1 = new Y.Doc();
+    const doc2 = new Y.Doc();
+
+    let resyncCount = 0;
+
+    c1.ws.on('message', (raw: unknown) => {
+      const msg = JSON.parse(String(raw));
+      if (msg.type === 'resync-needed' && typeof msg.update === 'string') {
+        resyncCount += 1;
+        Y.applyUpdate(doc1, new Uint8Array(Buffer.from(msg.update, 'base64')), 'remote');
+        setTimeout(() => {
+          if (c1.ws.readyState === WebSocket.OPEN) {
+            c1.ws.send(
+              JSON.stringify({
+                type: 'update',
+                update: Buffer.from(Y.encodeStateAsUpdate(doc1)).toString('base64'),
+              })
+            );
+          }
+        }, 100);
+      }
+    });
+
+    c2.ws.on('message', (raw: unknown) => {
+      const msg = JSON.parse(String(raw));
+      if (msg.type === 'update' && typeof msg.update === 'string') {
+        Y.applyUpdate(doc2, new Uint8Array(Buffer.from(msg.update, 'base64')), 'remote');
+      }
+    });
+
+    // Send 10 incremental updates in a single burst (exceeding maxUpdatesPerSec: 3)
+    for (let i = 0; i < 10; i++) {
+      let delta: Uint8Array | null = null;
+      const onUpdate = (u: Uint8Array) => {
+        delta = u;
+      };
+      doc1.on('update', onUpdate);
+      doc1.getMap('entries').set(`k${i}`, `val-${i}`);
+      doc1.off('update', onUpdate);
+
+      c1.ws.send(
+        JSON.stringify({
+          type: 'update',
+          update: Buffer.from(delta!).toString('base64'),
+        })
+      );
+    }
+
+    // Wait for resync-needed + 100ms client reconciliation round-trip
+    await wait(250);
+
+    // Only 1 resync-needed notification should have been emitted in the rate window
+    expect(resyncCount).toBe(1);
+
+    // Verify zero CRDT divergence across c1, c2, and server room.doc
+    const serverDoc = srv.rooms.get('rate-resync-room').doc as Y.Doc;
+    for (let i = 0; i < 10; i++) {
+      expect(serverDoc.getMap('entries').get(`k${i}`)).toBe(`val-${i}`);
+      expect(doc2.getMap('entries').get(`k${i}`)).toBe(`val-${i}`);
+    }
+
+    c1.ws.close();
+    c2.ws.close();
+  });
+
+  it('enforces maxDocBytes room document size limit and explicit allowedOrigins', async () => {
+    const dataDir = makeTempDir();
+    const srv = createCollabServer({
+      dataDir,
+      maxDocBytes: 600,
+      allowedOrigins: 'https://studio.cardo.example',
+    });
+    activeServers.push(srv);
+    const addr = (await srv.start(0, '127.0.0.1')) as { port: number };
+    const wsUrl = `ws://127.0.0.1:${addr.port}/ws/doc-limit-room`;
+
+    // Non-matching origin rejected when allowedOrigins is configured
+    const denied = await new Promise<number | Error>((resolve) => {
+      const ws = new WebSocket(wsUrl, { origin: 'http://localhost:5173' });
+      ws.once('unexpected-response', (_req: unknown, res: { statusCode?: number; resume?: () => void }) => {
+        res.resume?.();
+        ws.terminate();
+        resolve(res.statusCode ?? 0);
+      });
+      ws.once('error', (err: Error) => resolve(err));
+    });
+    if (typeof denied === 'number') {
+      expect(denied).toBe(403);
+    } else {
+      expect(denied).toBeInstanceOf(Error);
+    }
+
+    // Explicitly allowed origin succeeds
+    const client = await connectWs(wsUrl, { origin: 'https://studio.cardo.example' });
+    expect(client.firstMessage.type).toBe('sync');
+
+    // Small update within maxDocBytes is accepted
+    const smallDoc = new Y.Doc();
+    smallDoc.getMap('meta').set('ok', 'yes');
+    client.ws.send(
+      JSON.stringify({
+        type: 'update',
+        update: Buffer.from(Y.encodeStateAsUpdate(smallDoc)).toString('base64'),
+      })
+    );
+    await wait(40);
+    const serverDoc = srv.rooms.get('doc-limit-room').doc as Y.Doc;
+    expect(serverDoc.getMap('meta').get('ok')).toBe('yes');
+
+    // Oversized update exceeding maxDocBytes (600 bytes) is rejected
+    const hugeDoc = new Y.Doc();
+    hugeDoc.getMap('meta').set('huge', 'X'.repeat(2000));
+    client.ws.send(
+      JSON.stringify({
+        type: 'update',
+        update: Buffer.from(Y.encodeStateAsUpdate(hugeDoc)).toString('base64'),
+      })
+    );
+    await wait(40);
+    expect(serverDoc.getMap('meta').get('huge')).toBeUndefined();
+
+    client.ws.close();
   });
 });
 

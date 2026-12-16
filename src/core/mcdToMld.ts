@@ -9,8 +9,48 @@ import type {
   MldTable,
 } from './types';
 
+type McdAssocItem = McdModel['associations'][number];
+type McdLinkItem = McdModel['links'][number];
+
 function isMaxOne(max: string): boolean {
   return max.trim() === '1';
+}
+
+function resolveBinaryFk(links: McdLinkItem[]): {
+  fkSide: McdLinkItem;
+  refSide: McdLinkItem;
+  isUnique: boolean;
+  isReflexive: boolean;
+} | null {
+  if (links.length !== 2) return null;
+  const l0MaxOne = isMaxOne(links[0].cardinalityMax);
+  const l1MaxOne = isMaxOne(links[1].cardinalityMax);
+  if (!l0MaxOne && !l1MaxOne) return null;
+
+  const isReflexive = links[0].entityId === links[1].entityId;
+  let fkSide = links[0];
+  let refSide = links[1];
+  let isUnique = false;
+
+  if (l0MaxOne && !l1MaxOne) {
+    fkSide = links[0];
+    refSide = links[1];
+  } else if (!l0MaxOne && l1MaxOne) {
+    fkSide = links[1];
+    refSide = links[0];
+  } else {
+    // Both max === 1: prefer the 1,1 side to host the FK
+    isUnique = true;
+    if (links[1].cardinalityMin === '1' && links[0].cardinalityMin === '0') {
+      fkSide = links[1];
+      refSide = links[0];
+    } else {
+      fkSide = links[0];
+      refSide = links[1];
+    }
+  }
+
+  return { fkSide, refSide, isUnique, isReflexive };
 }
 
 function makeColumnFromRef(
@@ -99,6 +139,7 @@ export function transformMcdToMld(
   // Track effective columns of each entity (including inherited ones for table-per-subclass)
   const effectiveEntityCols = new Map<string, MldColumn[]>();
   const skippedParentIds = new Set<string>();
+  const singleTableChildIds = new Set<string>();
 
   // Identify parents whose children all use table-per-subclass
   for (const [parentId, inhs] of parentToInheritances.entries()) {
@@ -147,6 +188,7 @@ export function transformMcdToMld(
     const parentEffectiveCols = effectiveEntityCols.get(parentId) ?? [];
 
     if (strategy === 'single-table' && parentTableId && tablesById.has(parentTableId)) {
+      singleTableChildIds.add(entity.id);
       const parentTable = tablesById.get(parentTableId)!;
       const discName = `type_${parentEntity?.code || 'entite'}`;
       if (!parentTable.columns.some((c) => c.name === discName)) {
@@ -243,39 +285,80 @@ export function transformMcdToMld(
     }
   }
 
-  // Step 2: Materialize associations
+  // Step 2: Topologically order and materialize associations
+  const linksByAssocId = new Map<string, McdLinkItem[]>();
+  for (const link of mcd.links) {
+    const list = linksByAssocId.get(link.associationId);
+    if (list) {
+      list.push(link);
+    } else {
+      linksByAssocId.set(link.associationId, [link]);
+    }
+  }
+
+  const assocById = new Map(mcd.associations.map((a) => [a.id, a]));
+  const tableKey = (entityId: string): string => entityToTableId.get(entityId) ?? entityId;
+  const pkContributorsByTarget = new Map<string, string[]>();
+  const assocReadTargets = new Map<string, string[]>();
+
   for (const assoc of mcd.associations) {
-    const links = mcd.links.filter((l) => l.associationId === assoc.id);
+    const links = linksByAssocId.get(assoc.id) ?? [];
     if (links.length < 2) continue;
 
-    const isBinary = links.length === 2;
-    const isReflexive = isBinary && links[0].entityId === links[1].entityId;
-    const l0MaxOne = isMaxOne(links[0].cardinalityMax);
-    const l1MaxOne = isMaxOne(links[1].cardinalityMax);
-
-    if (isBinary && (l0MaxOne || l1MaxOne)) {
-      // FK migration
-      let fkSide = links[0];
-      let refSide = links[1];
-      let isUnique = false;
-
-      if (l0MaxOne && !l1MaxOne) {
-        fkSide = links[0];
-        refSide = links[1];
-      } else if (!l0MaxOne && l1MaxOne) {
-        fkSide = links[1];
-        refSide = links[0];
-      } else {
-        // Both max === 1: prefer the 1,1 side to host the FK
-        isUnique = true;
-        if (links[1].cardinalityMin === '1' && links[0].cardinalityMin === '0') {
-          fkSide = links[1];
-          refSide = links[0];
+    const binaryFk = resolveBinaryFk(links);
+    if (binaryFk) {
+      const { fkSide, refSide } = binaryFk;
+      assocReadTargets.set(assoc.id, [tableKey(refSide.entityId)]);
+      if (fkSide.isRelativeIdentifier && !singleTableChildIds.has(fkSide.entityId)) {
+        const target = tableKey(fkSide.entityId);
+        const contributors = pkContributorsByTarget.get(target);
+        if (contributors) {
+          contributors.push(assoc.id);
         } else {
-          fkSide = links[0];
-          refSide = links[1];
+          pkContributorsByTarget.set(target, [assoc.id]);
         }
       }
+    } else {
+      assocReadTargets.set(
+        assoc.id,
+        links.map((l) => tableKey(l.entityId))
+      );
+    }
+  }
+
+  const orderedAssociations: McdAssocItem[] = [];
+  const visitedAssoc = new Set<string>();
+  const visitingAssoc = new Set<string>();
+
+  function visitAssoc(assocId: string) {
+    if (visitedAssoc.has(assocId) || visitingAssoc.has(assocId)) return;
+    visitingAssoc.add(assocId);
+    for (const readTarget of assocReadTargets.get(assocId) ?? []) {
+      for (const depAssocId of pkContributorsByTarget.get(readTarget) ?? []) {
+        if (depAssocId !== assocId) {
+          visitAssoc(depAssocId);
+        }
+      }
+    }
+    visitingAssoc.delete(assocId);
+    visitedAssoc.add(assocId);
+    const assoc = assocById.get(assocId);
+    if (assoc) orderedAssociations.push(assoc);
+  }
+
+  for (const assoc of mcd.associations) {
+    visitAssoc(assoc.id);
+  }
+
+  for (const assoc of orderedAssociations) {
+    const links = linksByAssocId.get(assoc.id) ?? [];
+    if (links.length < 2) continue;
+
+    const binaryFk = resolveBinaryFk(links);
+
+    if (binaryFk) {
+      // FK migration
+      const { fkSide, refSide, isUnique, isReflexive } = binaryFk;
 
       const fkTableId = entityToTableId.get(fkSide.entityId);
       const refTableId = entityToTableId.get(refSide.entityId);
@@ -283,8 +366,14 @@ export function transformMcdToMld(
       const refTable = refTableId ? tablesById.get(refTableId) : undefined;
       if (!fkTable || !refTable) continue;
 
+      const isSingleTableChild = singleTableChildIds.has(fkSide.entityId);
+      const isRelId = fkSide.isRelativeIdentifier && !isSingleTableChild;
       const refPks = refTable.columns.filter((c) => c.isPrimaryKey);
-      const fkNullable = fkSide.isRelativeIdentifier ? false : fkSide.cardinalityMin === '0';
+      const fkNullable = isSingleTableChild
+        ? true
+        : fkSide.isRelativeIdentifier
+          ? false
+          : fkSide.cardinalityMin === '0';
       const migratedColIds: string[] = [];
 
       for (const pk of refPks) {
@@ -300,14 +389,14 @@ export function transformMcdToMld(
           logicalType: pk.logicalType,
           length: pk.length,
           precision: pk.precision,
-          isPrimaryKey: fkSide.isRelativeIdentifier,
+          isPrimaryKey: isRelId,
           isForeignKey: true,
           isUnique: isUnique && refPks.length === 1,
           nullable: fkNullable,
           references: {
             tableId: refTable.id,
             columnId: pk.id,
-            onDelete: fkSide.isRelativeIdentifier ? 'CASCADE' : 'RESTRICT',
+            onDelete: isRelId ? 'CASCADE' : 'RESTRICT',
           },
         });
         migratedColIds.push(colId);
@@ -332,20 +421,30 @@ export function transformMcdToMld(
       }
     } else {
       // Associative table (n-n, reflexive n-n, or n-ary)
+      const resolvedLinks: Array<{ link: McdLinkItem; refTable: MldTable }> = [];
+      let missingRefTable = false;
+      for (const link of links) {
+        const refTableId = entityToTableId.get(link.entityId);
+        const refTable = refTableId ? tablesById.get(refTableId) : undefined;
+        if (!refTable) {
+          missingRefTable = true;
+          break;
+        }
+        resolvedLinks.push({ link, refTable });
+      }
+      if (missingRefTable) continue;
+
       const tableId = `tbl_${assoc.id}`;
       const assocCols: MldColumn[] = [];
-      const entityToMigratedColIds = new Map<string, string[]>();
+      const entityToMigratedColIds = new Map<string, string[][]>();
 
       const entityCounts = new Map<string, number>();
       for (const l of links) {
         entityCounts.set(l.entityId, (entityCounts.get(l.entityId) ?? 0) + 1);
       }
 
-      for (let i = 0; i < links.length; i++) {
-        const link = links[i];
-        const refTableId = entityToTableId.get(link.entityId);
-        const refTable = refTableId ? tablesById.get(refTableId) : undefined;
-        if (!refTable) continue;
+      for (let i = 0; i < resolvedLinks.length; i++) {
+        const { link, refTable } = resolvedLinks[i];
 
         const repeated = (entityCounts.get(link.entityId) ?? 0) > 1;
         const roleSuffix = link.role || (repeated ? `${i + 1}` : undefined);
@@ -373,7 +472,12 @@ export function transformMcdToMld(
           });
           migratedIds.push(colId);
         }
-        entityToMigratedColIds.set(link.entityId, migratedIds);
+        const legs = entityToMigratedColIds.get(link.entityId);
+        if (legs) {
+          legs.push(migratedIds);
+        } else {
+          entityToMigratedColIds.set(link.entityId, [migratedIds]);
+        }
       }
 
       for (const attrRef of assoc.attributes) {
@@ -389,7 +493,20 @@ export function transformMcdToMld(
       const uniqueConstraints = mcd.constraints
         .filter((c) => c.type === 'CIF' && c.associationId === assoc.id && c.sourceIds.length > 0)
         .map((c, idx) => {
-          const colIds = c.sourceIds.flatMap((eid) => entityToMigratedColIds.get(eid) ?? []);
+          const consumedByEntity = new Map<string, number>();
+          const colIds: string[] = [];
+          for (const eid of c.sourceIds) {
+            const legs = entityToMigratedColIds.get(eid);
+            if (!legs || legs.length === 0) continue;
+            const useIdx = consumedByEntity.get(eid) ?? 0;
+            consumedByEntity.set(eid, useIdx + 1);
+            const chosenLeg = legs[useIdx] ?? legs[0];
+            for (const cid of chosenLeg) {
+              if (!colIds.includes(cid)) {
+                colIds.push(cid);
+              }
+            }
+          }
           return {
             id: `uq_${c.id}_${idx}`,
             name: `uq_${assoc.code || assoc.id}_cif_${idx + 1}`,

@@ -15,7 +15,10 @@ import { downloadBinaryFile, downloadTextFile, exportCanvasElement } from '../ut
 export function ExportMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { project, activeView, theme } = useProjectStore();
+  const projectName = useProjectStore((s) => s.project.metadata.name);
+  const sqlDialect = useProjectStore((s) => s.project.mpd.dialect);
+  const activeView = useProjectStore((s) => s.activeView);
+  const theme = useProjectStore((s) => s.theme);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -26,7 +29,7 @@ export function ExportMenu() {
   }, []);
 
   const slug =
-    project.metadata.name
+    projectName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'projet-merise';
@@ -37,7 +40,10 @@ export function ExportMenu() {
   const handleCanvasExport = async (format: 'png' | 'svg') => {
     setOpen(false);
     const el = document.querySelector<HTMLElement>('.react-flow__viewport')?.parentElement ?? null;
-    await exportCanvasElement(el, format, `${slug}-${activeView}`, bg);
+    const ok = await exportCanvasElement(el, format, `${slug}-${activeView}`, bg);
+    if (!ok) {
+      window.alert("Impossible d'exporter le diagramme en image.");
+    }
   };
 
   return (
@@ -60,6 +66,7 @@ export function ExportMenu() {
         >
           <button
             onClick={() => {
+              const { project } = useProjectStore.getState();
               downloadTextFile(`${slug}.merise.json`, serializeProject(project), 'application/json');
               setOpen(false);
             }}
@@ -70,6 +77,7 @@ export function ExportMenu() {
           </button>
           <button
             onClick={() => {
+              const { project } = useProjectStore.getState();
               const sql = generateSqlDdl(project.mld, project.mpd, project.mcd.constraints);
               downloadTextFile(`${slug}-${project.mpd.dialect}.sql`, sql, 'text/sql');
               setOpen(false);
@@ -77,10 +85,11 @@ export function ExportMenu() {
             className="flex w-full items-center gap-2 px-3 py-2 hover:bg-blue-600/15 cursor-pointer text-left"
           >
             <FileCode className="h-3.5 w-3.5 text-emerald-400" />
-            Script SQL ({project.mpd.dialect.toUpperCase()})
+            Script SQL ({sqlDialect.toUpperCase()})
           </button>
           <button
             onClick={() => {
+              const { project } = useProjectStore.getState();
               downloadTextFile(`${slug}-dossier.md`, exportProjectMarkdown(project), 'text/markdown');
               setOpen(false);
             }}
@@ -91,6 +100,7 @@ export function ExportMenu() {
           </button>
           <button
             onClick={() => {
+              const { project } = useProjectStore.getState();
               downloadTextFile(`${slug}-dossier.html`, exportProjectHtml(project), 'text/html');
               setOpen(false);
             }}
@@ -106,6 +116,7 @@ export function ExportMenu() {
           </div>
           <button
             onClick={() => {
+              const { project } = useProjectStore.getState();
               const ws = exportWinDesignWorkspace(project.metadata.name, [
                 { filename: `${slug}.mcd`, label: `${slug}_MCD` },
                 { filename: `${slug}.mlr`, label: `${slug}_MLR` },
@@ -120,6 +131,7 @@ export function ExportMenu() {
           </button>
           <button
             onClick={() => {
+              const { project } = useProjectStore.getState();
               downloadBinaryFile(`${slug}.mcd`, exportWinDesignMcd(project));
               setOpen(false);
             }}
@@ -130,6 +142,7 @@ export function ExportMenu() {
           </button>
           <button
             onClick={() => {
+              const { project } = useProjectStore.getState();
               downloadBinaryFile(`${slug}.mlr`, exportWinDesignMlr(project));
               setOpen(false);
             }}
@@ -140,6 +153,7 @@ export function ExportMenu() {
           </button>
           <button
             onClick={() => {
+              const { project } = useProjectStore.getState();
               downloadBinaryFile(`${slug}-windesign.zip`, exportWinDesignBundleZip(project), 'application/zip');
               setOpen(false);
             }}

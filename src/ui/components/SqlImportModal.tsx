@@ -20,7 +20,9 @@ CREATE TABLE livre (
 );`;
 
 export function SqlImportModal({ open, onClose }: SqlImportModalProps) {
-  const { importSql, setActiveView, theme } = useProjectStore();
+  const importSql = useProjectStore((s) => s.importSql);
+  const setActiveView = useProjectStore((s) => s.setActiveView);
+  const theme = useProjectStore((s) => s.theme);
   const [sql, setSql] = useState(EXAMPLE_DDL);
   const [mode, setMode] = useState<'replace-data' | 'new-project'>('replace-data');
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -41,6 +43,9 @@ export function SqlImportModal({ open, onClose }: SqlImportModalProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sql-import-modal-title"
         className={`w-full max-w-2xl rounded-xl border shadow-2xl overflow-hidden ${
           isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
         }`}
@@ -50,11 +55,16 @@ export function SqlImportModal({ open, onClose }: SqlImportModalProps) {
             isDark ? 'border-slate-800' : 'border-slate-200'
           }`}
         >
-          <div className="flex items-center gap-2 font-semibold text-sm">
+          <h2 id="sql-import-modal-title" className="flex items-center gap-2 font-semibold text-sm">
             <Database className="h-4 w-4 text-emerald-400" />
             Rétro-ingénierie SQL → MLD → MCD
-          </div>
-          <button onClick={onClose} className="p-1 rounded hover:bg-slate-500/20 cursor-pointer">
+          </h2>
+          <button
+            onClick={onClose}
+            title="Fermer"
+            aria-label="Fermer l'import SQL"
+            className="p-1 rounded hover:bg-slate-500/20 cursor-pointer"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -70,6 +80,7 @@ export function SqlImportModal({ open, onClose }: SqlImportModalProps) {
             onChange={(e) => setSql(e.target.value)}
             rows={11}
             spellCheck={false}
+            aria-label="Script SQL DDL"
             className={`w-full rounded-lg border p-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 ${
               isDark
                 ? 'bg-slate-950 border-slate-700 text-emerald-300'

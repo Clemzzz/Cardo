@@ -294,9 +294,19 @@ export function validateProject(project: MeriseProject): ValidationDiagnostic[] 
   }
 
   // 6. MOT
+  const phaseIds = new Set(project.mot.phases.map((p) => p.id));
   const wsIds = new Set(project.mot.workstations.map((w) => w.id));
   const mctOpIds = new Set(project.mct.operations.map((o) => o.id));
   for (const task of project.mot.tasks) {
+    if (!task.phaseId || !phaseIds.has(task.phaseId)) {
+      add(
+        'error',
+        'mot',
+        'MOT_TASK_NO_PHASE',
+        `La tâche MOT « ${task.name} » n'est rattachée à aucune phase temporelle valide.`,
+        task.id
+      );
+    }
     if (!task.workstationId || !wsIds.has(task.workstationId)) {
       add(
         'error',

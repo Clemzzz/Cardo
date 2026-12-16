@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useProjectStore } from '../../src/store/useProjectStore';
+import * as projectLibrary from '../../src/core/projectLibrary';
 import { exportProjectHtml, exportProjectMarkdown } from '../../src/core/reportExporter';
 import { validateProject } from '../../src/core/validator';
 import { registerViewportCenter } from '../../src/ui/utils/viewportCenter';
@@ -231,5 +232,190 @@ describe('useProjectStore & reportExporter', () => {
 
     useProjectStore.getState().redo();
     expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === entId)?.pinned).toBe(true);
+  });
+
+  it('coalesces multi-frame node dragging into a single undo/redo step', () => {
+    vi.useFakeTimers();
+    try {
+      const store = useProjectStore.getState();
+      const entId = store.addMcdEntity('Draggable', { x: 100, y: 200 });
+      const historyBeforeDrag = useProjectStore.getState().past.length;
+
+      // Simulate 60Hz drag frames across multiple frames (< 400ms apart)
+      useProjectStore.getState().applyMcdPositions({ [entId]: { x: 120, y: 215 } });
+      vi.advanceTimersByTime(16);
+      useProjectStore.getState().applyMcdPositions({ [entId]: { x: 180, y: 260 } });
+      vi.advanceTimersByTime(16);
+      useProjectStore.getState().applyMcdPositions({ [entId]: { x: 340, y: 420 } });
+
+      let cur = useProjectStore.getState();
+      expect(cur.past.length).toBe(historyBeforeDrag + 1);
+      expect(cur.project.mcd.entities.find((e) => e.id === entId)?.position).toEqual({ x: 340, y: 420 });
+
+      // Single undo restores pre-drag position (100, 200)
+      cur.undo();
+      cur = useProjectStore.getState();
+      expect(cur.project.mcd.entities.find((e) => e.id === entId)?.position).toEqual({ x: 100, y: 200 });
+      expect(cur.canRedo).toBe(true);
+
+      // Single redo reapplies final drag position (340, 420)
+      cur.redo();
+      cur = useProjectStore.getState();
+      expect(cur.project.mcd.entities.find((e) => e.id === entId)?.position).toEqual({ x: 340, y: 420 });
+
+      // After > 400ms pause, a new drag gesture records a new undo step
+      vi.advanceTimersByTime(500);
+      useProjectStore.getState().applyMcdPositions({ [entId]: { x: 500, y: 600 } });
+      expect(useProjectStore.getState().past.length).toBe(historyBeforeDrag + 2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('coalesces rapid consecutive updateMcdEntity keystrokes into 1 undo step', () => {
+    vi.useFakeTimers();
+    try {
+      const store = useProjectStore.getState();
+      const entA = store.addMcdEntity('Init', { x: 50, y: 50 });
+      const entB = store.addMcdEntity('Autre', { x: 250, y: 50 });
+      const baseHistoryLen = useProjectStore.getState().past.length;
+
+      // Rapid keystrokes on entA within 500ms window
+      useProjectStore.getState().updateMcdEntity(entA, { name: 'C' });
+      vi.advanceTimersByTime(60);
+      useProjectStore.getState().updateMcdEntity(entA, { name: 'Cl' });
+      vi.advanceTimersByTime(60);
+      useProjectStore.getState().updateMcdEntity(entA, { name: 'Cli' });
+      vi.advanceTimersByTime(60);
+      useProjectStore.getState().updateMcdEntity(entA, { name: 'ClientVIP' });
+
+      expect(useProjectStore.getState().past.length).toBe(baseHistoryLen + 1);
+      expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === entA)?.name).toBe('ClientVIP');
+
+      // Editing a different entity creates a distinct undo step immediately
+      useProjectStore.getState().updateMcdEntity(entB, { name: 'AutreModifie' });
+      expect(useProjectStore.getState().past.length).toBe(baseHistoryLen + 2);
+
+      // First undo reverts entB
+      useProjectStore.getState().undo();
+      expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === entB)?.name).toBe('Autre');
+      expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === entA)?.name).toBe('ClientVIP');
+
+      // Second undo reverts all coalesced keystrokes on entA back to 'Init' in 1 step
+      useProjectStore.getState().undo();
+      expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === entA)?.name).toBe('Init');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('preserves remote teammates concurrent additions when performing selective collaborative undo and redo', () => {
+    const store = useProjectStore.getState();
+    const entAId = store.addMcdEntity('EntiteA', { x: 100, y: 100 });
+    expect(useProjectStore.getState().project.mcd.entities.some((e) => e.id === entAId)).toBe(true);
+
+    // Simulate a remote collaborator concurrently adding EntiteTeammate
+    const remoteSnapshot = JSON.parse(JSON.stringify(useProjectStore.getState().project));
+    remoteSnapshot.dictionary.push({
+      id: 'dict_teammate_pk',
+      code: 'id_entite_teammate',
+      label: 'Identifiant EntiteTeammate',
+      logicalType: 'INT',
+      nullable: false,
+      domain: 'Identifiant',
+    });
+    remoteSnapshot.mcd.entities.push({
+      id: 'ent_teammate',
+      name: 'EntiteTeammate',
+      code: 'entite_teammate',
+      position: { x: 420, y: 180 },
+      attributes: [{ dictionaryId: 'dict_teammate_pk', isIdentifier: true }],
+      color: '#10b981',
+    });
+    useProjectStore.getState().applyRemoteProject(remoteSnapshot);
+
+    expect(useProjectStore.getState().project.mcd.entities.some((e) => e.id === 'ent_teammate')).toBe(true);
+
+    // User A calls undo() -> EntiteA is removed while EntiteTeammate is preserved!
+    useProjectStore.getState().undo();
+    let afterUndo = useProjectStore.getState();
+    expect(afterUndo.project.mcd.entities.some((e) => e.id === entAId)).toBe(false);
+    expect(afterUndo.project.mcd.entities.some((e) => e.id === 'ent_teammate')).toBe(true);
+    expect(afterUndo.project.dictionary.some((d) => d.id === 'dict_teammate_pk')).toBe(true);
+
+    // User A calls redo() -> EntiteA is restored while EntiteTeammate remains preserved!
+    useProjectStore.getState().redo();
+    afterUndo = useProjectStore.getState();
+    expect(afterUndo.project.mcd.entities.some((e) => e.id === entAId)).toBe(true);
+    expect(afterUndo.project.mcd.entities.some((e) => e.id === 'ent_teammate')).toBe(true);
+  });
+
+  it('cascades deletion of MOT tasks when deleteMotWorkstation or deleteMotPhase is called', () => {
+    const store = useProjectStore.getState();
+    const ws1 = store.addMotWorkstation('Comptabilité');
+    const ws2 = store.addMotWorkstation('Logistique');
+    const ph1 = store.addMotPhase('J+1');
+    const ph2 = store.addMotPhase('J+2');
+
+    const taskWs1Ph1 = store.addMotTask(ph1, ws1, 'Facturer');
+    const taskWs2Ph1 = store.addMotTask(ph1, ws2, 'Préparer colis');
+    const taskWs2Ph2 = store.addMotTask(ph2, ws2, 'Expédier colis');
+
+    // Select taskWs1Ph1 and delete workstation ws1 -> taskWs1Ph1 is removed & selection cleared
+    useProjectStore.getState().setSelectedItem({ kind: 'mot-task', id: taskWs1Ph1 });
+    useProjectStore.getState().deleteMotWorkstation(ws1);
+
+    let state = useProjectStore.getState();
+    expect(state.project.mot.workstations.some((w) => w.id === ws1)).toBe(false);
+    expect(state.project.mot.tasks.some((t) => t.id === taskWs1Ph1)).toBe(false);
+    expect(state.project.mot.tasks.some((t) => t.id === taskWs2Ph1)).toBe(true);
+    expect(state.selectedItem).toBeNull();
+
+    // Select taskWs2Ph1 and delete phase ph1 -> taskWs2Ph1 is removed & selection cleared, taskWs2Ph2 kept
+    useProjectStore.getState().setSelectedItem({ kind: 'mot-task', id: taskWs2Ph1 });
+    useProjectStore.getState().deleteMotPhase(ph1);
+
+    state = useProjectStore.getState();
+    expect(state.project.mot.phases.some((p) => p.id === ph1)).toBe(false);
+    expect(state.project.mot.tasks.some((t) => t.id === taskWs2Ph1)).toBe(false);
+    expect(state.project.mot.tasks.some((t) => t.id === taskWs2Ph2)).toBe(true);
+    expect(state.selectedItem).toBeNull();
+
+    // Undo restores phase ph1 and its cascaded taskWs2Ph1
+    useProjectStore.getState().undo();
+    state = useProjectStore.getState();
+    expect(state.project.mot.phases.some((p) => p.id === ph1)).toBe(true);
+    expect(state.project.mot.tasks.some((t) => t.id === taskWs2Ph1)).toBe(true);
+  });
+
+  it('immediately persists the first edit on a brand-new project and debounces subsequent 60Hz drag frames', () => {
+    vi.useFakeTimers();
+    const saveSpy = vi.spyOn(projectLibrary, 'saveProjectToLibrary');
+    try {
+      expect(useProjectStore.getState().isPersisted).toBe(false);
+
+      // First edit immediately saves once so the project registers in saved projects
+      const entId = useProjectStore.getState().addMcdEntity('PerfTest', { x: 10, y: 10 });
+      expect(useProjectStore.getState().isPersisted).toBe(true);
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+
+      // 20 drag frames at 60Hz (16ms apart = 320ms total < 350ms debounce)
+      for (let i = 1; i <= 20; i++) {
+        useProjectStore.getState().applyMcdPositions({ [entId]: { x: 10 + i * 5, y: 10 + i * 5 } });
+        vi.advanceTimersByTime(16);
+      }
+
+      // Still no synchronous save spam during the 60Hz drag burst
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+
+      // After debounce settles (350ms), saves once with the final dragged position
+      vi.advanceTimersByTime(400);
+      expect(saveSpy).toHaveBeenCalledTimes(2);
+      const lastSaved = saveSpy.mock.calls[1][0];
+      expect(lastSaved.mcd.entities.find((e) => e.id === entId)?.position).toEqual({ x: 110, y: 110 });
+    } finally {
+      saveSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

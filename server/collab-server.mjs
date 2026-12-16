@@ -29,9 +29,28 @@ const MIME_TYPES = {
   '.woff': 'font/woff',
 };
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
 function parsePositiveInt(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
+function parseAllowedOrigins(raw) {
+  if (!raw) return [];
+  const items = Array.isArray(raw) ? raw : String(raw).split(',');
+  return items
+    .map((item) => String(item).trim().replace(/\/$/, ''))
+    .filter(Boolean);
+}
+
+function isLoopbackHostname(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1';
 }
 
 export function sanitizeRoomId(raw) {
@@ -76,9 +95,41 @@ export function createCollabServer(options = {}) {
   );
   const maxUpdatesPerSec = parsePositiveInt(
     options.maxUpdatesPerSec ?? process.env.COLLAB_RATE_LIMIT_UPDATES_PER_SEC,
-    60
+    200
+  );
+  const maxDocBytes = parsePositiveInt(
+    options.maxDocBytes ?? process.env.COLLAB_MAX_DOC_BYTES,
+    10 * 1024 * 1024 // 10 MiB
+  );
+  const allowedOrigins = parseAllowedOrigins(
+    options.allowedOrigins ?? process.env.COLLAB_ALLOWED_ORIGINS
   );
   const maxAwarenessBytes = 4096;
+
+  function isOriginAllowed(originHeader, hostHeader) {
+    if (!originHeader) return true;
+    const normalizedOrigin = String(originHeader).trim().replace(/\/$/, '');
+    if (allowedOrigins.length > 0) {
+      return allowedOrigins.includes(normalizedOrigin);
+    }
+    try {
+      const originUrl = new URL(normalizedOrigin);
+      if (originUrl.protocol !== 'http:' && originUrl.protocol !== 'https:') {
+        return false;
+      }
+      if (!hostHeader) return false;
+      const reqHostUrl = new URL(`${originUrl.protocol}//${hostHeader}`);
+      if (originUrl.host.toLowerCase() === reqHostUrl.host.toLowerCase()) {
+        return true;
+      }
+      if (isLoopbackHostname(originUrl.hostname) && isLoopbackHostname(reqHostUrl.hostname)) {
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
 
   /**
    * @type {Map<string, {
@@ -249,6 +300,17 @@ export function createCollabServer(options = {}) {
       entry.rateWindowStart = now;
       entry.awarenessCount = 0;
       entry.updateCount = 0;
+      entry.resyncNotifiedInWindow = false;
+      entry.allowResyncRecovery = false;
+      entry.recoveryConsumedInWindow = false;
+      if (entry.resyncArmTimer) {
+        clearTimeout(entry.resyncArmTimer);
+        entry.resyncArmTimer = null;
+      }
+      if (entry.trailingResyncTimer) {
+        clearTimeout(entry.trailingResyncTimer);
+        entry.trailingResyncTimer = null;
+      }
     }
     if (kind === 'awareness') {
       entry.awarenessCount += 1;
@@ -267,7 +329,11 @@ export function createCollabServer(options = {}) {
     if (urlPath === '/api/health') {
       let totalClients = 0;
       for (const r of rooms.values()) totalClients += r.clients.size;
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      });
       res.end(
         JSON.stringify({
           ok: true,
@@ -277,6 +343,7 @@ export function createCollabServer(options = {}) {
             maxClientsPerRoom,
             maxRooms,
             maxPayloadBytes,
+            maxDocBytes,
           },
         })
       );
@@ -284,7 +351,10 @@ export function createCollabServer(options = {}) {
     }
 
     if (!fs.existsSync(distDir)) {
-      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
       res.end(
         'Cardo Collab Server is running. Run "npm run build" to serve the web app from here, or use "npm run dev".\n'
       );
@@ -316,16 +386,30 @@ export function createCollabServer(options = {}) {
 
     const ext = path.extname(filePath).toLowerCase();
     const mime = MIME_TYPES[ext] || 'application/octet-stream';
+    const relFromDist = path.relative(distDir, filePath).replace(/\\/g, '/');
+    const headers = {
+      ...SECURITY_HEADERS,
+      'Content-Type': mime,
+    };
+    if (relFromDist.startsWith('assets/')) {
+      headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+    } else if (ext === '.html') {
+      headers['Cache-Control'] = 'no-cache';
+    }
+
     const stream = fs.createReadStream(filePath);
     stream.on('error', () => {
       if (!res.headersSent) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.writeHead(404, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'text/plain; charset=utf-8',
+        });
       }
       if (!res.writableEnded) {
         res.end('Not found');
       }
     });
-    res.writeHead(200, { 'Content-Type': mime });
+    res.writeHead(200, headers);
     stream.pipe(res);
   }
 
@@ -362,6 +446,16 @@ export function createCollabServer(options = {}) {
       return;
     }
 
+    if (!isOriginAllowed(request.headers.origin, request.headers.host)) {
+      try {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      } catch {
+        // Ignore write errors
+      }
+      socket.destroy();
+      return;
+    }
+
     const parts = url.pathname.replace(/^\/ws\/?/, '').split('/').filter(Boolean);
     const roomId = sanitizeRoomId(parts[0] || url.searchParams.get('room') || 'default');
     const providedHostToken = url.searchParams.get('hostToken') || null;
@@ -372,12 +466,27 @@ export function createCollabServer(options = {}) {
   });
 
   function cleanupClient(roomId, room, clientId) {
+    const existing = room.clients.get(clientId);
+    if (existing?.resyncArmTimer) {
+      clearTimeout(existing.resyncArmTimer);
+      existing.resyncArmTimer = null;
+    }
+    if (existing?.trailingResyncTimer) {
+      clearTimeout(existing.trailingResyncTimer);
+      existing.trailingResyncTimer = null;
+    }
     if (room.clients.has(clientId)) {
       room.clients.delete(clientId);
       broadcast(room, clientId, { type: 'peer-left', clientId });
     }
     if (room.hostClientId === clientId) {
-      room.hostClientId = null;
+      if (room.clients.size > 0) {
+        const nextHostId = room.clients.keys().next().value;
+        room.hostClientId = nextHostId;
+        broadcast(room, null, { type: 'host-changed', hostClientId: nextHostId });
+      } else {
+        room.hostClientId = null;
+      }
     }
     if (room.clients.size === 0) {
       if (room.dirty || room.saveTimer) {
@@ -430,6 +539,11 @@ export function createCollabServer(options = {}) {
       rateWindowStart: Date.now(),
       awarenessCount: 0,
       updateCount: 0,
+      resyncNotifiedInWindow: false,
+      allowResyncRecovery: false,
+      recoveryConsumedInWindow: false,
+      resyncArmTimer: null,
+      trailingResyncTimer: null,
     };
 
     room.clients.set(clientId, clientEntry);
@@ -438,7 +552,7 @@ export function createCollabServer(options = {}) {
       clientEntry.isAlive = true;
     });
 
-    // Assign host: either the room has no host yet, or the returning host presents the matching hostToken
+    // Assign host: either the room has no host token yet, has no active host, or the returning host presents the matching hostToken
     let issuedHostToken = null;
     if (!room.hostToken) {
       room.hostToken = crypto.randomBytes(16).toString('hex');
@@ -448,6 +562,8 @@ export function createCollabServer(options = {}) {
       room.hostClientId = clientId;
       issuedHostToken = room.hostToken;
       broadcast(room, clientId, { type: 'host-changed', hostClientId: clientId });
+    } else if (!room.hostClientId) {
+      room.hostClientId = clientId;
     }
 
     const isHost = room.hostClientId === clientId;
@@ -491,13 +607,59 @@ export function createCollabServer(options = {}) {
         return;
       }
 
+      if (msg.type === 'claim-host' && typeof msg.hostToken === 'string') {
+        if (room.hostToken && msg.hostToken === room.hostToken) {
+          room.hostClientId = clientId;
+          broadcast(room, null, { type: 'host-changed', hostClientId: clientId });
+        }
+        return;
+      }
+
       if (msg.type === 'update' && typeof msg.update === 'string') {
         if (!checkRateLimit(clientEntry, 'update')) {
-          return;
+          if (clientEntry.allowResyncRecovery) {
+            clientEntry.allowResyncRecovery = false;
+            clientEntry.recoveryConsumedInWindow = true;
+          } else {
+            if (!clientEntry.resyncNotifiedInWindow) {
+              clientEntry.resyncNotifiedInWindow = true;
+              sendJson(ws, {
+                type: 'resync-needed',
+                update: Buffer.from(Y.encodeStateAsUpdate(room.doc)).toString('base64'),
+              });
+              clientEntry.resyncArmTimer = setTimeout(() => {
+                clientEntry.resyncArmTimer = null;
+                clientEntry.allowResyncRecovery = true;
+              }, 15);
+            } else if (clientEntry.recoveryConsumedInWindow && !clientEntry.trailingResyncTimer) {
+              const remainingMs = Math.max(50, 1000 - (Date.now() - clientEntry.rateWindowStart));
+              clientEntry.trailingResyncTimer = setTimeout(() => {
+                clientEntry.trailingResyncTimer = null;
+                if (!room.clients.has(clientId)) return;
+                clientEntry.rateWindowStart = Date.now();
+                clientEntry.awarenessCount = 0;
+                clientEntry.updateCount = 0;
+                clientEntry.resyncNotifiedInWindow = true;
+                clientEntry.recoveryConsumedInWindow = false;
+                clientEntry.allowResyncRecovery = true;
+                sendJson(ws, {
+                  type: 'resync-needed',
+                  update: Buffer.from(Y.encodeStateAsUpdate(room.doc)).toString('base64'),
+                });
+              }, remainingMs);
+            }
+            return;
+          }
         }
         try {
           const bytes = new Uint8Array(Buffer.from(msg.update, 'base64'));
+          if (bytes.length > maxPayloadBytes || bytes.length > maxDocBytes) {
+            return;
+          }
           if (bytes.length > 0) {
+            if (Y.encodeStateAsUpdate(room.doc).byteLength > maxDocBytes) {
+              return;
+            }
             Y.applyUpdate(room.doc, bytes);
             scheduleSaveRoom(roomId, room);
             broadcast(room, clientId, {
@@ -606,6 +768,14 @@ export function createCollabServer(options = {}) {
     clearInterval(heartbeatInterval);
     for (const room of rooms.values()) {
       for (const entry of room.clients.values()) {
+        if (entry.resyncArmTimer) {
+          clearTimeout(entry.resyncArmTimer);
+          entry.resyncArmTimer = null;
+        }
+        if (entry.trailingResyncTimer) {
+          clearTimeout(entry.trailingResyncTimer);
+          entry.trailingResyncTimer = null;
+        }
         try {
           entry.ws.terminate();
         } catch {
