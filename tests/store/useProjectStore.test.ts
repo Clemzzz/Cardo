@@ -143,4 +143,34 @@ describe('useProjectStore & reportExporter', () => {
       unregister();
     }
   });
+
+  it('auto-creates a centered association and two links when connecting two entities directly (with single-step undo)', () => {
+    const store = useProjectStore.getState();
+    const entA = store.addMcdEntity('Auteur', { x: 100, y: 200 });
+    const entB = store.addMcdEntity('Livre', { x: 500, y: 200 });
+    const prevAssocCount = useProjectStore.getState().project.mcd.associations.length;
+    const prevLinkCount = useProjectStore.getState().project.mcd.links.length;
+
+    const assocId = useProjectStore.getState().connectMcdEntitiesWithAssociation(entA, entB, 'right', 'left');
+    expect(assocId).toBeTruthy();
+
+    const after = useProjectStore.getState();
+    const assoc = after.project.mcd.associations.find((a) => a.id === assocId);
+    expect(assoc).toBeDefined();
+    // Midpoint of centers: x = ((100+90)+(500+90))/2 - 65 = 325, y = ((200+45)+(200+45))/2 - 24 = 221
+    expect(assoc?.position).toEqual({ x: 325, y: 221 });
+    expect(after.selectedItem).toEqual({ kind: 'mcd-association', id: assocId });
+
+    const createdLinks = after.project.mcd.links.filter((l) => l.associationId === assocId);
+    expect(createdLinks).toHaveLength(2);
+    expect(createdLinks.map((l) => l.entityId)).toEqual([entA, entB]);
+    expect(createdLinks[0].entityHandle).toBe('right');
+    expect(createdLinks[1].entityHandle).toBe('left');
+
+    // Single undo removes both the association and both links
+    useProjectStore.getState().undo();
+    const undone = useProjectStore.getState();
+    expect(undone.project.mcd.associations).toHaveLength(prevAssocCount);
+    expect(undone.project.mcd.links).toHaveLength(prevLinkCount);
+  });
 });

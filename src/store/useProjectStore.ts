@@ -243,6 +243,12 @@ interface ProjectStoreState {
   removeAttributeFromMcdAssociation: (assocId: string, dictionaryId: string) => void;
 
   addMcdLink: (entityId: string, associationId: string, entityHandle?: string, associationHandle?: string) => string;
+  connectMcdEntitiesWithAssociation: (
+    sourceEntityId: string,
+    targetEntityId: string,
+    sourceHandle?: string,
+    targetHandle?: string
+  ) => string | null;
   updateMcdLink: (id: string, patch: Partial<McdLink>) => void;
   deleteMcdLink: (id: string) => void;
 
@@ -975,6 +981,76 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       );
       set({ selectedItem: { kind: 'mcd-link', id } });
       return id;
+    },
+
+    connectMcdEntitiesWithAssociation: (sourceEntityId, targetEntityId, sourceHandle, targetHandle) => {
+      const state = get();
+      const srcEnt = state.project.mcd.entities.find((e) => e.id === sourceEntityId);
+      const tgtEnt = state.project.mcd.entities.find((e) => e.id === targetEntityId);
+      if (!srcEnt || !tgtEnt) return null;
+
+      const assocId = createId('assoc');
+      const link1Id = createId('lnk');
+      const link2Id = createId('lnk');
+      const isReflexive = sourceEntityId === targetEntityId;
+
+      commit(
+        (d) => {
+          const name = `Assoc_${d.mcd.associations.length + 1}`;
+          let x = isReflexive
+            ? Math.round(srcEnt.position.x + 240)
+            : Math.round((srcEnt.position.x + 90 + tgtEnt.position.x + 90) / 2 - 65);
+          let y = isReflexive
+            ? Math.round(srcEnt.position.y + 20)
+            : Math.round((srcEnt.position.y + 45 + tgtEnt.position.y + 45) / 2 - 24);
+
+          const existingPositions = [
+            ...d.mcd.entities.map((e) => e.position),
+            ...d.mcd.associations.map((a) => a.position),
+            ...d.mcd.inheritances.map((i) => i.position),
+            ...d.mcd.constraints.map((c) => c.position),
+            ...d.mcd.notes.map((n) => n.position),
+          ];
+          for (let step = 0; step < 12; step++) {
+            const overlaps = existingPositions.some((p) => Math.abs(p.x - x) < 24 && Math.abs(p.y - y) < 24);
+            if (!overlaps) break;
+            y += 44;
+          }
+
+          d.mcd.associations.push({
+            id: assocId,
+            name,
+            code: toCode(name),
+            position: { x, y },
+            attributes: [],
+          });
+
+          d.mcd.links.push(
+            {
+              id: link1Id,
+              entityId: sourceEntityId,
+              associationId: assocId,
+              cardinalityMin: '0',
+              cardinalityMax: 'n',
+              isRelativeIdentifier: false,
+              entityHandle: sourceHandle,
+            },
+            {
+              id: link2Id,
+              entityId: targetEntityId,
+              associationId: assocId,
+              cardinalityMin: '0',
+              cardinalityMax: 'n',
+              isRelativeIdentifier: false,
+              entityHandle: targetHandle,
+            }
+          );
+        },
+        { markMldStale: true }
+      );
+
+      set({ selectedItem: { kind: 'mcd-association', id: assocId } });
+      return assocId;
     },
 
     updateMcdLink: (id, patch) =>

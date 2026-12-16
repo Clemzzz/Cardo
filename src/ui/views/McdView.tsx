@@ -29,6 +29,7 @@ export function McdView() {
     selectedItem,
     setSelectedItem,
     addMcdLink,
+    connectMcdEntitiesWithAssociation,
     updateMcdLink,
     applyMcdPositions,
     syncMldFromMcd,
@@ -280,9 +281,16 @@ export function McdView() {
           connection.targetHandle ?? undefined,
           connection.sourceHandle ?? undefined
         );
+      } else if (isSrcEnt && isTgtEnt) {
+        connectMcdEntitiesWithAssociation(
+          connection.source,
+          connection.target,
+          connection.sourceHandle ?? undefined,
+          connection.targetHandle ?? undefined
+        );
       }
     },
-    [project.mcd, addMcdLink]
+    [project.mcd, addMcdLink, connectMcdEntitiesWithAssociation]
   );
 
   const onReconnect = useCallback(
