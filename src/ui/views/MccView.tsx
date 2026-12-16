@@ -7,6 +7,7 @@ import {
   Panel,
   MarkerType,
   ConnectionMode,
+  ConnectionLineType,
   type Node,
   type Edge,
   type Connection,
@@ -16,6 +17,7 @@ import {
 import { LayoutDashboard } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mccNodeTypes } from '../canvas/mccNodes';
+import { meriseEdgeTypes } from '../canvas/MeriseEdge';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
@@ -38,28 +40,46 @@ export function MccView() {
 
   const edges: Edge[] = useMemo(() => {
     const posMap = new Map(project.mcc.actors.map((a) => [a.id, a.position]));
+    const pairCounts = new Map<string, number>();
+    const pairSeen = new Map<string, number>();
+    for (const f of project.mcc.flows) {
+      const key = [f.sourceActorId, f.targetActorId].sort().join('__');
+      pairCounts.set(key, (pairCounts.get(key) ?? 0) + 1);
+    }
+
     return project.mcc.flows.map((f) => {
       const pSrc = posMap.get(f.sourceActorId) ?? { x: 0, y: 0 };
       const pTgt = posMap.get(f.targetActorId) ?? { x: 0, y: 0 };
       const smart = pickSmartHandles(pSrc, pTgt);
+      const isSelected = selectedItem?.id === f.id;
+      const strokeColor = isSelected ? (isDark ? '#3B82F6' : '#2563EB') : isDark ? '#71717A' : '#64748B';
+      const pairKey = [f.sourceActorId, f.targetActorId].sort().join('__');
+      const parallelTotal = pairCounts.get(pairKey) ?? 1;
+      const parallelIndex = pairSeen.get(pairKey) ?? 0;
+      pairSeen.set(pairKey, parallelIndex + 1);
+
       return {
         id: f.id,
+        type: 'merise',
         source: f.sourceActorId,
         target: f.targetActorId,
         sourceHandle: f.sourceHandle ?? smart.aHandle,
         targetHandle: f.targetHandle ?? smart.bHandle,
-        label: `${f.number} : ${f.label}`,
-        selected: selectedItem?.id === f.id,
-        markerEnd: { type: MarkerType.ArrowClosed, color: selectedItem?.id === f.id ? '#2563EB' : '#64748B' },
-        style: {
-          stroke: selectedItem?.id === f.id ? '#2563EB' : '#94A3B8',
-          strokeWidth: selectedItem?.id === f.id ? 2 : 1.5,
+        selected: isSelected,
+        markerEnd: { type: MarkerType.ArrowClosed, color: strokeColor, width: 16, height: 16 },
+        data: {
+          isDark,
+          variant: 'bezier',
+          badge: f.number,
+          subBadge: f.label,
+          accentColor: strokeColor,
+          parallelIndex,
+          parallelTotal,
+          onSelect: () => setSelectedItem({ kind: 'mcc-flow', id: f.id }),
         },
-        labelStyle: { fill: isDark ? '#E2E8F0' : '#334155', fontSize: 11, fontWeight: 500 },
-        labelBgStyle: { fill: isDark ? '#0F1117' : '#F8FAFC', fillOpacity: 0.9 },
       };
     });
-  }, [project.mcc.actors, project.mcc.flows, selectedItem, isDark]);
+  }, [project.mcc.actors, project.mcc.flows, selectedItem, isDark, setSelectedItem]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
@@ -116,6 +136,8 @@ export function MccView() {
         nodes={nodes}
         edges={edges}
         nodeTypes={mccNodeTypes}
+        edgeTypes={meriseEdgeTypes}
+        connectionLineType={ConnectionLineType.Bezier}
         connectionMode={ConnectionMode.Loose}
         edgesReconnectable
         onNodesChange={onNodesChange}

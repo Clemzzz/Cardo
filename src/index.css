@@ -148,3 +148,24 @@
 .react-flow__handle.connectingto {
   opacity: 1;
 }
+
+/* Polished edge paths & hover feedback */
+.react-flow__edge-path {
+  transition: stroke 0.16s ease, stroke-width 0.16s ease, opacity 0.16s ease;
+}
+
+.react-flow__edge:hover .react-flow__edge-path {
+  stroke: #2563EB !important;
+  stroke-width: 2.4px !important;
+}
+
+.react-flow.dark .react-flow__edge:hover .react-flow__edge-path {
+  stroke: #60A5FA !important;
+}
+
+.react-flow__connection-path {
+  stroke: #2563EB !important;
+  stroke-width: 2.25px !important;
+  stroke-dasharray: 5 4;
+  stroke-linecap: round;
+}

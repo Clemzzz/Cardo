@@ -7,6 +7,7 @@ import {
   Panel,
   MarkerType,
   ConnectionMode,
+  ConnectionLineType,
   type Node,
   type Edge,
   type Connection,
@@ -16,6 +17,7 @@ import {
 import { LayoutDashboard, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mldNodeTypes } from '../canvas/mldNodes';
+import { meriseEdgeTypes } from '../canvas/MeriseEdge';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
@@ -45,17 +47,23 @@ export function MldView() {
           const pSrc = posMap.get(t.id) ?? { x: 0, y: 0 };
           const pTgt = posMap.get(c.references.tableId) ?? { x: 0, y: 0 };
           const smart = pickSmartHandles(pSrc, pTgt);
+          const fkColor = isDark ? '#60A5FA' : '#2563EB';
           list.push({
             id: `fk__${t.id}__${c.id}`,
+            type: 'merise',
             source: t.id,
             target: c.references.tableId,
             sourceHandle: c.references.sourceHandle ?? smart.aHandle,
             targetHandle: c.references.targetHandle ?? smart.bHandle,
-            label: c.name,
-            markerEnd: { type: MarkerType.ArrowClosed, color: '#2563EB' },
-            style: { stroke: '#2563EB', strokeWidth: 1.5 },
-            labelStyle: { fill: isDark ? '#E2E8F0' : '#334155', fontSize: 11, fontWeight: 500 },
-            labelBgStyle: { fill: isDark ? '#0F1117' : '#F8FAFC', fillOpacity: 0.9 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: fkColor, width: 16, height: 16 },
+            data: {
+              isDark,
+              variant: 'smoothstep',
+              badge: c.name,
+              mono: true,
+              accentColor: fkColor,
+            },
+            style: { strokeWidth: 1.85 },
           });
         }
       }
@@ -113,6 +121,8 @@ export function MldView() {
         nodes={nodes}
         edges={edges}
         nodeTypes={mldNodeTypes}
+        edgeTypes={meriseEdgeTypes}
+        connectionLineType={ConnectionLineType.SmoothStep}
         connectionMode={ConnectionMode.Loose}
         edgesReconnectable
         onNodesChange={onNodesChange}

@@ -6,6 +6,7 @@ import {
   MiniMap,
   Panel,
   ConnectionMode,
+  ConnectionLineType,
   MarkerType,
   type Node,
   type Edge,
@@ -16,6 +17,7 @@ import {
 import { LayoutDashboard, RefreshCw } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mcdNodeTypes } from '../canvas/mcdNodes';
+import { meriseEdgeTypes } from '../canvas/MeriseEdge';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
@@ -96,37 +98,44 @@ export function McdView() {
     const entPos = new Map(project.mcd.entities.map((e) => [e.id, e.position]));
     const assocPos = new Map(project.mcd.associations.map((a) => [a.id, a.position]));
 
+    // Group links between the same entity/association pair so reflexive links arc cleanly apart
+    const pairCounts = new Map<string, number>();
+    const pairSeen = new Map<string, number>();
+    for (const l of project.mcd.links) {
+      const key = `${l.entityId}__${l.associationId}`;
+      pairCounts.set(key, (pairCounts.get(key) ?? 0) + 1);
+    }
+
     for (const l of project.mcd.links) {
       const card = l.isRelativeIdentifier
         ? `(${l.cardinalityMin},${l.cardinalityMax})`
         : `${l.cardinalityMin},${l.cardinalityMax}`;
-      const label = l.role ? `${card} [${l.role}]` : card;
       const pEnt = entPos.get(l.entityId) ?? { x: 0, y: 0 };
       const pAssoc = assocPos.get(l.associationId) ?? { x: 0, y: 0 };
       const smart = pickSmartHandles(pEnt, pAssoc);
+      const pairKey = `${l.entityId}__${l.associationId}`;
+      const parallelTotal = pairCounts.get(pairKey) ?? 1;
+      const parallelIndex = pairSeen.get(pairKey) ?? 0;
+      pairSeen.set(pairKey, parallelIndex + 1);
 
       list.push({
         id: l.id,
-        type: 'straight',
+        type: 'merise',
         source: l.entityId,
         target: l.associationId,
         sourceHandle: l.entityHandle ?? smart.aHandle,
         targetHandle: l.associationHandle ?? smart.bHandle,
-        label,
         selected: selectedItem?.id === l.id,
-        style: {
-          stroke: selectedItem?.id === l.id ? '#2563EB' : isDark ? '#64748B' : '#94A3B8',
-          strokeWidth: selectedItem?.id === l.id ? 2 : 1.5,
-        },
-        labelStyle: {
-          fill: isDark ? '#E2E8F0' : '#334155',
-          fontWeight: 500,
-          fontSize: 12,
-          textDecoration: l.isRelativeIdentifier ? 'underline' : undefined,
-        },
-        labelBgStyle: {
-          fill: isDark ? '#0F1117' : '#F8FAFC',
-          fillOpacity: 0.9,
+        data: {
+          isDark,
+          variant: 'bezier',
+          badge: card,
+          subBadge: l.role || undefined,
+          underline: l.isRelativeIdentifier,
+          accentColor: isDark ? '#71717A' : '#64748B',
+          parallelIndex,
+          parallelTotal,
+          onSelect: () => setSelectedItem({ kind: 'mcd-link', id: l.id }),
         },
       });
     }
@@ -136,12 +145,17 @@ export function McdView() {
       const smartParent = pickSmartHandles(pParent, inh.position);
       list.push({
         id: `edge_inh_parent_${inh.id}`,
-        type: 'straight',
+        type: 'merise',
         source: inh.parentEntityId,
         target: inh.id,
         sourceHandle: smartParent.aHandle,
         targetHandle: 'top',
-        style: { stroke: '#6366f1', strokeWidth: 1.75 },
+        data: {
+          isDark,
+          variant: 'bezier',
+          accentColor: isDark ? '#818CF8' : '#6366F1',
+        },
+        style: { strokeWidth: 2 },
       });
       for (const cid of inh.childEntityIds) {
         const pChild = entPos.get(cid) ?? { x: 0, y: 0 };
@@ -149,27 +163,36 @@ export function McdView() {
         const vertexHandle = pChild.x + 90 < inh.position.x + 23 ? 'bottom-left' : 'bottom-right';
         list.push({
           id: `edge_inh_child_${inh.id}_${cid}`,
-          type: 'straight',
+          type: 'merise',
           source: inh.id,
           target: cid,
           sourceHandle: vertexHandle,
           targetHandle: smartChild.bHandle,
-          style: { stroke: '#6366f1', strokeWidth: 1.75, strokeDasharray: '4 3' },
+          data: {
+            isDark,
+            variant: 'bezier',
+            accentColor: isDark ? '#818CF8' : '#6366F1',
+            dashed: true,
+          },
+          style: { strokeWidth: 1.85 },
         });
       }
     }
 
     for (const cst of project.mcd.constraints) {
+      const cstColor = isDark ? '#F59E0B' : '#D97706';
       if (cst.associationId) {
         const pAssoc = assocPos.get(cst.associationId) ?? { x: 0, y: 0 };
         const smart = pickSmartHandles(cst.position, pAssoc);
         list.push({
           id: `edge_cst_assoc_${cst.id}`,
+          type: 'merise',
           source: cst.id,
           target: cst.associationId,
           sourceHandle: smart.aHandle,
           targetHandle: smart.bHandle,
-          style: { stroke: '#d97706', strokeWidth: 1.5, strokeDasharray: '4 3' },
+          data: { isDark, variant: 'bezier', accentColor: cstColor, dashed: true },
+          style: { strokeWidth: 1.65 },
         });
       }
       for (const sid of cst.sourceIds) {
@@ -177,11 +200,13 @@ export function McdView() {
         const smart = pickSmartHandles(pSrc, cst.position);
         list.push({
           id: `edge_cst_src_${cst.id}_${sid}`,
+          type: 'merise',
           source: sid,
           target: cst.id,
           sourceHandle: smart.aHandle,
           targetHandle: smart.bHandle,
-          style: { stroke: '#d97706', strokeWidth: 1.75 },
+          data: { isDark, variant: 'bezier', accentColor: cstColor },
+          style: { strokeWidth: 1.85 },
         });
       }
       for (const tid of cst.targetIds) {
@@ -189,12 +214,14 @@ export function McdView() {
         const smart = pickSmartHandles(cst.position, pTgt);
         list.push({
           id: `edge_cst_tgt_${cst.id}_${tid}`,
+          type: 'merise',
           source: cst.id,
           target: tid,
           sourceHandle: smart.aHandle,
           targetHandle: smart.bHandle,
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#d97706' },
-          style: { stroke: '#d97706', strokeWidth: 1.75 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: cstColor, width: 16, height: 16 },
+          data: { isDark, variant: 'bezier', accentColor: cstColor },
+          style: { strokeWidth: 1.85 },
         });
       }
       for (const pid of cst.pivotEntityIds ?? []) {
@@ -202,17 +229,19 @@ export function McdView() {
         const smart = pickSmartHandles(pPivot, cst.position);
         list.push({
           id: `edge_cst_pivot_${cst.id}_${pid}`,
+          type: 'merise',
           source: pid,
           target: cst.id,
           sourceHandle: smart.aHandle,
           targetHandle: smart.bHandle,
-          style: { stroke: '#d97706', strokeWidth: 1.4, strokeDasharray: '3 3' },
+          data: { isDark, variant: 'bezier', accentColor: cstColor, dashed: true },
+          style: { strokeWidth: 1.5 },
         });
       }
     }
 
     return list;
-  }, [project.mcd, isDark, selectedItem]);
+  }, [project.mcd, isDark, selectedItem, setSelectedItem]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
@@ -298,6 +327,8 @@ export function McdView() {
         nodes={nodes}
         edges={edges}
         nodeTypes={mcdNodeTypes}
+        edgeTypes={meriseEdgeTypes}
+        connectionLineType={ConnectionLineType.Bezier}
         connectionMode={ConnectionMode.Loose}
         edgesReconnectable
         onNodesChange={onNodesChange}

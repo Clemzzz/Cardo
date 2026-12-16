@@ -7,6 +7,7 @@ import {
   Panel,
   MarkerType,
   ConnectionMode,
+  ConnectionLineType,
   type Node,
   type Edge,
   type Connection,
@@ -16,6 +17,7 @@ import {
 import { LayoutDashboard } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mctNodeTypes } from '../canvas/mctNodes';
+import { meriseEdgeTypes } from '../canvas/MeriseEdge';
 import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
@@ -71,29 +73,37 @@ export function MctView() {
     for (const s of project.mct.syncs) posMap.set(s.id, s.position);
     for (const o of project.mct.operations) posMap.set(o.id, o.position);
 
+    const syncColor = isDark ? '#8B5CF6' : '#6D28D9';
+    const opColor = isDark ? '#60A5FA' : '#2563EB';
+    const resColor = isDark ? '#34D399' : '#10B981';
+
     for (const sy of project.mct.syncs) {
       for (const eid of sy.inputEventIds) {
         const smart = pickSmartHandles(posMap.get(eid) ?? { x: 0, y: 0 }, sy.position);
         list.push({
           id: `e_ev_sy_${eid}_${sy.id}`,
+          type: 'merise',
           source: eid,
           target: sy.id,
           sourceHandle: smart.aHandle,
           targetHandle: smart.bHandle,
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#5856D6' },
-          style: { stroke: '#5856D6', strokeWidth: 1.75 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: syncColor, width: 16, height: 16 },
+          data: { isDark, variant: 'bezier', accentColor: syncColor },
+          style: { strokeWidth: 1.85 },
         });
       }
       if (sy.operationId) {
         const smart = pickSmartHandles(sy.position, posMap.get(sy.operationId) ?? { x: 0, y: 0 });
         list.push({
           id: `e_sy_op_${sy.id}_${sy.operationId}`,
+          type: 'merise',
           source: sy.id,
           target: sy.operationId,
           sourceHandle: smart.aHandle,
           targetHandle: smart.bHandle,
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#0071E3' },
-          style: { stroke: '#0071E3', strokeWidth: 2 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: opColor, width: 16, height: 16 },
+          data: { isDark, variant: 'bezier', accentColor: opColor },
+          style: { strokeWidth: 2 },
         });
       }
     }
@@ -103,15 +113,19 @@ export function MctView() {
           const smart = pickSmartHandles(op.position, posMap.get(resId) ?? { x: 0, y: 0 });
           list.push({
             id: `e_op_ev_${op.id}_${r.id}_${resId}`,
+            type: 'merise',
             source: op.id,
             target: resId,
             sourceHandle: smart.aHandle,
             targetHandle: smart.bHandle,
-            label: r.condition,
-            markerEnd: { type: MarkerType.ArrowClosed, color: '#34C759' },
-            style: { stroke: '#34C759', strokeWidth: 1.75 },
-            labelStyle: { fill: isDark ? '#e2e8f0' : '#1D1D1F', fontSize: 10 },
-            labelBgStyle: { fill: isDark ? '#1C1C1E' : '#F5F5F7', fillOpacity: 0.9 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: resColor, width: 16, height: 16 },
+            data: {
+              isDark,
+              variant: 'bezier',
+              badge: r.condition || undefined,
+              accentColor: resColor,
+            },
+            style: { strokeWidth: 1.85 },
           });
         }
       }
@@ -169,6 +183,8 @@ export function MctView() {
         nodes={nodes}
         edges={edges}
         nodeTypes={mctNodeTypes}
+        edgeTypes={meriseEdgeTypes}
+        connectionLineType={ConnectionLineType.Bezier}
         connectionMode={ConnectionMode.Loose}
         onNodesChange={onNodesChange}
         onConnect={onConnect}
