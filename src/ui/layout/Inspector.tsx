@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Trash2, KeyRound, Plus, Copy } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Trash2, Plus } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { LOGICAL_TYPES, type FkAction, type InheritanceConstraint, type InheritanceMappingStrategy, type LogicalType, type McdConstraintType, type MotExecutionMode } from '../../core/types';
 import { createId } from '../../core/persistence';
+import { AttributeItemRow } from '../components/AttributeItemRow';
 
 export function Inspector() {
   const store = useProjectStore();
@@ -12,12 +13,29 @@ export function Inspector() {
   const [newAttrCode, setNewAttrCode] = useState('');
   const [newAttrType, setNewAttrType] = useState<LogicalType>('VARCHAR');
   const [showQuickAddAttr, setShowQuickAddAttr] = useState(false);
+  const [editingAttrId, setEditingAttrId] = useState<string | null>(null);
   const [newIndexName, setNewIndexName] = useState('');
 
   useEffect(() => {
     setShowQuickAddAttr(false);
+    setEditingAttrId(null);
     setNewAttrCode('');
   }, [selectedItem?.id, selectedItem?.kind]);
+
+  const attrUsageCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const e of project.mcd.entities) {
+      for (const a of e.attributes) {
+        counts.set(a.dictionaryId, (counts.get(a.dictionaryId) ?? 0) + 1);
+      }
+    }
+    for (const assoc of project.mcd.associations) {
+      for (const a of assoc.attributes) {
+        counts.set(a.dictionaryId, (counts.get(a.dictionaryId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [project.mcd.entities, project.mcd.associations]);
 
   const inputCls = `w-full rounded-lg border px-3 py-2 text-[13px] transition focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] ${
     isDark
@@ -117,62 +135,36 @@ export function Inspector() {
               {ent.attributes.map((a) => {
                 const entry = dictMap.get(a.dictionaryId);
                 return (
-                  <div key={a.dictionaryId} className="group flex items-center gap-1.5">
-                    <div
-                      className={`flex flex-1 min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 ${
-                        isDark
-                          ? 'bg-[#0F1117] border-[#3F3F46] text-[#F1F5F9]'
-                          : 'bg-white border-[#CBD5E1] text-[#1E293B]'
-                      }`}
-                    >
-                      <span className={`truncate text-[13px] ${a.isIdentifier ? 'font-medium' : ''}`}>
-                        {entry?.code ?? a.dictionaryId}
-                      </span>
-                      <span
-                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                          isDark ? 'bg-[#27272A] text-[#CBD5E1]' : 'bg-[#F1F5F9] text-[#475569]'
-                        }`}
-                      >
-                        {entry?.logicalType ?? 'TEXT'}
-                      </span>
-                    </div>
-
-                    <button
-                      onClick={() => store.toggleMcdEntityIdentifier(ent.id, a.dictionaryId)}
-                      title={a.isIdentifier ? 'Identifiant (PK) — cliquer pour retirer' : 'Définir comme identifiant (PK)'}
-                      className={`p-1 rounded-md cursor-pointer transition shrink-0 ${
-                        a.isIdentifier
-                          ? isDark
-                            ? 'text-[#E2E8F0]'
-                            : 'text-[#475569]'
-                          : 'text-[#CBD5E1] opacity-0 group-hover:opacity-100 hover:text-[#64748B]'
-                      }`}
-                    >
-                      <KeyRound className="h-4 w-4" />
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        const dupId = store.duplicateDictionaryEntry(a.dictionaryId);
-                        if (dupId) {
-                          store.removeAttributeFromMcdEntity(ent.id, a.dictionaryId);
-                          store.addAttributeToMcdEntity(ent.id, dupId, a.isIdentifier);
-                        }
-                      }}
-                      title="Dupliquer dans le dictionnaire"
-                      className="p-1 rounded-md text-[#94A3B8] opacity-0 group-hover:opacity-100 hover:text-[#2563EB] cursor-pointer transition shrink-0"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                    </button>
-
-                    <button
-                      onClick={() => store.removeAttributeFromMcdEntity(ent.id, a.dictionaryId)}
-                      title="Retirer l'attribut"
-                      className="p-1 rounded-md text-[#94A3B8] opacity-0 group-hover:opacity-100 hover:text-rose-500 cursor-pointer transition shrink-0"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  <AttributeItemRow
+                    key={a.dictionaryId}
+                    attr={a}
+                    entry={entry}
+                    isDark={isDark}
+                    isEditing={editingAttrId === a.dictionaryId}
+                    usageCount={attrUsageCounts.get(a.dictionaryId) ?? 1}
+                    showIdentifierToggle
+                    onStartEdit={() => {
+                      setShowQuickAddAttr(false);
+                      setEditingAttrId(a.dictionaryId);
+                    }}
+                    onCancelEdit={() => setEditingAttrId(null)}
+                    onSaveEdit={(patch) => {
+                      store.updateDictionaryEntry(a.dictionaryId, patch);
+                      setEditingAttrId(null);
+                    }}
+                    onToggleIdentifier={() => store.toggleMcdEntityIdentifier(ent.id, a.dictionaryId)}
+                    onDuplicate={() => {
+                      const dupId = store.duplicateDictionaryEntry(a.dictionaryId);
+                      if (dupId) {
+                        store.removeAttributeFromMcdEntity(ent.id, a.dictionaryId);
+                        store.addAttributeToMcdEntity(ent.id, dupId, a.isIdentifier);
+                      }
+                    }}
+                    onRemove={() => {
+                      if (editingAttrId === a.dictionaryId) setEditingAttrId(null);
+                      store.removeAttributeFromMcdEntity(ent.id, a.dictionaryId);
+                    }}
+                  />
                 );
               })}
             </div>
@@ -231,6 +223,7 @@ export function Inspector() {
                 if (showQuickAddAttr && newAttrCode.trim()) {
                   handleQuickAdd();
                 } else {
+                  setEditingAttrId(null);
                   setShowQuickAddAttr(true);
                 }
               }}
@@ -303,32 +296,34 @@ export function Inspector() {
                 {assoc.attributes.map((a) => {
                   const entry = dictMap.get(a.dictionaryId);
                   return (
-                    <div key={a.dictionaryId} className="group flex items-center gap-1.5">
-                      <div
-                        className={`flex flex-1 min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 ${
-                          isDark
-                            ? 'bg-[#0F1117] border-[#3F3F46] text-[#F1F5F9]'
-                            : 'bg-white border-[#CBD5E1] text-[#1E293B]'
-                        }`}
-                      >
-                        <span className="truncate text-[13px]">{entry?.code ?? a.dictionaryId}</span>
-                        <span
-                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                            isDark ? 'bg-[#27272A] text-[#CBD5E1]' : 'bg-[#F1F5F9] text-[#475569]'
-                          }`}
-                        >
-                          {entry?.logicalType ?? 'TEXT'}
-                        </span>
-                      </div>
-
-                      <button
-                        onClick={() => store.removeAttributeFromMcdAssociation(assoc.id, a.dictionaryId)}
-                        title="Retirer l'attribut"
-                        className="p-1 rounded-md text-[#94A3B8] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-rose-500 cursor-pointer transition shrink-0"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <AttributeItemRow
+                      key={a.dictionaryId}
+                      attr={a}
+                      entry={entry}
+                      isDark={isDark}
+                      isEditing={editingAttrId === a.dictionaryId}
+                      usageCount={attrUsageCounts.get(a.dictionaryId) ?? 1}
+                      onStartEdit={() => {
+                        setShowQuickAddAttr(false);
+                        setEditingAttrId(a.dictionaryId);
+                      }}
+                      onCancelEdit={() => setEditingAttrId(null)}
+                      onSaveEdit={(patch) => {
+                        store.updateDictionaryEntry(a.dictionaryId, patch);
+                        setEditingAttrId(null);
+                      }}
+                      onDuplicate={() => {
+                        const dupId = store.duplicateDictionaryEntry(a.dictionaryId);
+                        if (dupId) {
+                          store.removeAttributeFromMcdAssociation(assoc.id, a.dictionaryId);
+                          store.addAttributeToMcdAssociation(assoc.id, dupId);
+                        }
+                      }}
+                      onRemove={() => {
+                        if (editingAttrId === a.dictionaryId) setEditingAttrId(null);
+                        store.removeAttributeFromMcdAssociation(assoc.id, a.dictionaryId);
+                      }}
+                    />
                   );
                 })}
               </div>
@@ -388,6 +383,7 @@ export function Inspector() {
                 if (showQuickAddAttr && newAttrCode.trim()) {
                   handleQuickAddAssoc();
                 } else {
+                  setEditingAttrId(null);
                   setShowQuickAddAttr(true);
                 }
               }}
