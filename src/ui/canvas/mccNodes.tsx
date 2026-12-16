@@ -1,5 +1,6 @@
 import { Handle, Position as RFPosition, type NodeProps } from '@xyflow/react';
 import type { MccActor } from '../../core/types';
+import { PinnedBadge } from './PinnedBadge';
 
 const HANDLE_CLS =
   '!bg-[#2563EB] !border-2 !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform';
@@ -24,6 +25,7 @@ export function MccActorNode({ data, selected }: NodeProps) {
       }`}
     >
       <Handle type="source" position={RFPosition.Left} id="left" className={HANDLE_CLS} />
+      {actor.pinned && <PinnedBadge />}
       <Handle type="source" position={RFPosition.Right} id="right" className={HANDLE_CLS} />
       <Handle type="source" position={RFPosition.Top} id="top" className={HANDLE_CLS} />
       <Handle type="source" position={RFPosition.Bottom} id="bottom" className={HANDLE_CLS} />

@@ -1,5 +1,6 @@
 import { Handle, Position as RFPosition, type NodeProps } from '@xyflow/react';
 import type { MldTable } from '../../core/types';
+import { PinnedBadge } from './PinnedBadge';
 
 const HANDLE_CLS =
   '!bg-[#2563EB] !border-2 !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform';
@@ -19,6 +20,7 @@ export function MldTableNode({ data, selected }: NodeProps) {
           <span className={`${corner} -bottom-[5px] -right-[5px]`} />
         </>
       )}
+      {table.pinned && <PinnedBadge />}
 
       <div
         className={`rounded-lg overflow-hidden ${

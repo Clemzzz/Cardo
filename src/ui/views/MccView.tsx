@@ -14,29 +14,35 @@ import {
   type NodeChange,
   BackgroundVariant,
 } from '@xyflow/react';
-import { LayoutDashboard } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mccNodeTypes } from '../canvas/mccNodes';
 import { meriseEdgeTypes } from '../canvas/MeriseEdge';
-import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
-import { fitCanvasView } from '../utils/viewportCenter';
+import {
+  cancelLayoutAnimation,
+  pickSmartHandles,
+  useLayoutAnimationStore,
+} from '../utils/autoLayout';
+import { AutoLayoutButton } from '../components/AutoLayoutButton';
+import { useCanvasMultiSelection } from '../utils/useCanvasMultiSelection';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
 export function MccView() {
   const { project, theme, selectedItem, setSelectedItem, addMccFlow, updateMccFlow, applyMccPositions } = useProjectStore();
   const isDark = theme === 'dark';
+  const animPositions = useLayoutAnimationStore((s) => s.positionsByView.mcc);
+  const { applySelectionChanges, clearSelection, isNodeSelected } = useCanvasMultiSelection(selectedItem?.id ?? null);
 
   const nodes: Node[] = useMemo(
     () =>
       project.mcc.actors.map((a) => ({
         id: a.id,
         type: 'mccActor',
-        position: a.position,
-        selected: selectedItem?.id === a.id,
+        position: animPositions?.[a.id] ?? a.position,
+        selected: isNodeSelected(a.id),
         data: { actor: a, isDark },
       })),
-    [project.mcc.actors, selectedItem, isDark]
+    [project.mcc.actors, isNodeSelected, isDark, animPositions]
   );
 
   const edges: Edge[] = useMemo(() => {
@@ -52,13 +58,16 @@ export function MccView() {
     return project.mcc.flows.map((f) => {
       const pSrc = posMap.get(f.sourceActorId) ?? { x: 0, y: 0 };
       const pTgt = posMap.get(f.targetActorId) ?? { x: 0, y: 0 };
-      const smart = pickSmartHandles(pSrc, pTgt, actorSize, actorSize);
       const isSelected = selectedItem?.id === f.id;
       const strokeColor = isSelected ? (isDark ? '#3B82F6' : '#2563EB') : isDark ? '#71717A' : '#64748B';
       const pairKey = [f.sourceActorId, f.targetActorId].sort().join('__');
       const parallelTotal = pairCounts.get(pairKey) ?? 1;
       const parallelIndex = pairSeen.get(pairKey) ?? 0;
       pairSeen.set(pairKey, parallelIndex + 1);
+      const smart = pickSmartHandles(pSrc, pTgt, actorSize, actorSize, {
+        parallelIndex,
+        parallelTotal,
+      });
 
       return {
         id: f.id,
@@ -85,13 +94,17 @@ export function MccView() {
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
+      applySelectionChanges(changes);
       const updates: Record<string, { x: number; y: number }> = {};
       for (const c of changes) {
         if (c.type === 'position' && c.position) updates[c.id] = c.position;
       }
-      if (Object.keys(updates).length > 0) applyMccPositions(updates);
+      if (Object.keys(updates).length > 0) {
+        cancelLayoutAnimation('mcc');
+        applyMccPositions(updates);
+      }
     },
-    [applyMccPositions]
+    [applyMccPositions, applySelectionChanges]
   );
 
   const onConnect = useCallback(
@@ -123,17 +136,6 @@ export function MccView() {
     [updateMccFlow]
   );
 
-  const handleAutoLayout = () => {
-    const pos = computeAutoLayout(
-      nodes.map((n) => ({ id: n.id, width: 200, height: 84 })),
-      edges.map((e) => ({ source: e.source, target: e.target })),
-      'LR',
-      { undirected: true, nodesep: 90, ranksep: 180, edgesep: 45 }
-    );
-    applyMccPositions(pos);
-    fitCanvasView('mcc');
-  };
-
   return (
     <div className="h-full w-full">
       <ReactFlow
@@ -149,7 +151,10 @@ export function MccView() {
         onReconnect={onReconnect}
         onNodeClick={(_, n) => setSelectedItem({ kind: 'mcc-actor', id: n.id })}
         onEdgeClick={(_, e) => setSelectedItem({ kind: 'mcc-flow', id: e.id })}
-        onPaneClick={() => setSelectedItem(null)}
+        onPaneClick={() => {
+          clearSelection();
+          setSelectedItem(null);
+        }}
         deleteKeyCode={null}
         fitView
         colorMode={theme}
@@ -160,16 +165,7 @@ export function MccView() {
         <CollabCursors view="mcc" />
         <ViewportCenterTracker view="mcc" />
         <Panel position="top-right">
-          <button
-            onClick={handleAutoLayout}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer shadow-xs ${
-              isDark
-                ? 'bg-[#18181B] border-[#3F3F46] text-[#F1F5F9] hover:bg-[#27272A]'
-                : 'bg-white border-[#CBD5E1] text-[#334155] hover:bg-[#F8FAFC]'
-            }`}
-          >
-            <LayoutDashboard className="h-3.5 w-3.5 text-[#2563EB]" /> Auto-layout
-          </button>
+          <AutoLayoutButton view="mcc" />
         </Panel>
       </ReactFlow>
     </div>

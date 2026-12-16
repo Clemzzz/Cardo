@@ -1,5 +1,6 @@
 import { Handle, Position as RFPosition, type NodeProps } from '@xyflow/react';
 import type { MctEvent, MctOperation, MctSync } from '../../core/types';
+import { PinnedBadge } from './PinnedBadge';
 
 const HANDLE_CLS =
   '!bg-[#2563EB] !border-2 !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform';
@@ -10,7 +11,7 @@ export function MctEventNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`merise-node min-w-[155px] max-w-[220px] rounded-full border px-4 py-2 text-center text-xs shadow-[0_1px_3px_rgba(15,23,42,0.05)] ${
+      className={`merise-node relative min-w-[155px] max-w-[220px] rounded-full border px-4 py-2 text-center text-xs shadow-[0_1px_3px_rgba(15,23,42,0.05)] ${
         selected
           ? 'is-selected border-2 border-[#2563EB]'
           : isDark
@@ -20,6 +21,7 @@ export function MctEventNode({ data, selected }: NodeProps) {
               : 'border-[#94A3B8] bg-white text-[#0F172A]'
       }`}
     >
+      {event.pinned && <PinnedBadge />}
       <Handle type="source" position={RFPosition.Top} id="top" className={HANDLE_CLS} />
       <Handle type="source" position={RFPosition.Right} id="right" className={HANDLE_CLS} />
       <Handle type="source" position={RFPosition.Bottom} id="bottom" className={HANDLE_CLS} />
@@ -33,7 +35,7 @@ export function MctSyncNode({ data, selected }: NodeProps) {
   const { sync, isDark } = data as unknown as { sync: MctSync; isDark?: boolean };
   return (
     <div
-      className={`merise-node min-w-[90px] rounded-lg border px-3 py-1.5 text-center text-xs font-semibold shadow-xs ${
+      className={`merise-node relative min-w-[90px] rounded-lg border px-3 py-1.5 text-center text-xs font-semibold shadow-xs ${
         selected
           ? 'is-selected border-2 border-[#2563EB] bg-[#EFF6FF] text-[#2563EB]'
           : isDark
@@ -41,6 +43,7 @@ export function MctSyncNode({ data, selected }: NodeProps) {
             : 'border-[#94A3B8] bg-[#EFF3F8] text-[#0F172A]'
       }`}
     >
+      {sync.pinned && <PinnedBadge />}
       <Handle type="source" position={RFPosition.Top} id="top" className={HANDLE_CLS} />
       <Handle type="source" position={RFPosition.Right} id="right" className={HANDLE_CLS} />
       <Handle type="source" position={RFPosition.Bottom} id="bottom" className={HANDLE_CLS} />
@@ -54,7 +57,7 @@ export function MctOperationNode({ data, selected }: NodeProps) {
   const { operation, isDark } = data as unknown as { operation: MctOperation; isDark: boolean };
   return (
     <div
-      className={`merise-node min-w-[235px] max-w-[290px] rounded-lg border overflow-hidden text-xs shadow-[0_1px_3px_rgba(15,23,42,0.06)] ${
+      className={`merise-node relative min-w-[235px] max-w-[290px] rounded-lg border text-xs shadow-[0_1px_3px_rgba(15,23,42,0.06)] ${
         selected
           ? 'is-selected border-2 border-[#2563EB]'
           : isDark
@@ -62,6 +65,7 @@ export function MctOperationNode({ data, selected }: NodeProps) {
             : 'border-[#94A3B8] bg-white text-[#0F172A]'
       }`}
     >
+      {operation.pinned && <PinnedBadge />}
       <Handle type="source" position={RFPosition.Top} id="top" className={HANDLE_CLS} />
       <Handle type="source" position={RFPosition.Right} id="right" className={HANDLE_CLS} />
       <Handle type="source" position={RFPosition.Bottom} id="bottom" className={HANDLE_CLS} />

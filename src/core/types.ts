@@ -57,6 +57,7 @@ export interface McdEntity {
   attributes: McdAttributeRef[];
   comment?: string;
   color?: string;
+  pinned?: boolean;
 }
 
 export interface McdAssociation {
@@ -66,6 +67,7 @@ export interface McdAssociation {
   position: Position;
   attributes: McdAttributeRef[];
   comment?: string;
+  pinned?: boolean;
 }
 
 export interface McdLink {
@@ -93,6 +95,7 @@ export interface McdInheritance {
   constraint: InheritanceConstraint;
   position: Position;
   mappingStrategy: InheritanceMappingStrategy;
+  pinned?: boolean;
 }
 
 export type McdConstraintType = 'CIF' | 'CIM' | 'X' | 'T' | 'XT' | 'I' | 'E' | 'S';
@@ -106,12 +109,14 @@ export interface McdConstraint {
   pivotEntityIds?: string[];
   position: Position;
   label?: string;
+  pinned?: boolean;
 }
 
 export interface McdNote {
   id: string;
   text: string;
   position: Position;
+  pinned?: boolean;
 }
 
 export interface McdModel {
@@ -174,6 +179,7 @@ export interface MldTable {
   indexes: MldIndex[];
   uniqueConstraints: MldUniqueConstraint[];
   comment?: string;
+  pinned?: boolean;
 }
 
 export interface MldTableOverride {
@@ -217,6 +223,7 @@ export interface MccActor {
   kind: MccActorKind;
   position: Position;
   description?: string;
+  pinned?: boolean;
 }
 
 export interface MccFlow {
@@ -244,6 +251,7 @@ export interface MctEvent {
   kind: MctEventKind;
   position: Position;
   linkedFlowId?: string;
+  pinned?: boolean;
 }
 
 export interface MctSync {
@@ -252,6 +260,7 @@ export interface MctSync {
   inputEventIds: string[];
   operationId: string;
   position: Position;
+  pinned?: boolean;
 }
 
 export interface MctEmissionRule {
@@ -266,6 +275,7 @@ export interface MctOperation {
   actions: string[];
   emissionRules: MctEmissionRule[];
   position: Position;
+  pinned?: boolean;
 }
 
 export interface MctModel {

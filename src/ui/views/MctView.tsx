@@ -14,12 +14,16 @@ import {
   type NodeChange,
   BackgroundVariant,
 } from '@xyflow/react';
-import { LayoutDashboard } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mctNodeTypes } from '../canvas/mctNodes';
 import { meriseEdgeTypes } from '../canvas/MeriseEdge';
-import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
-import { fitCanvasView } from '../utils/viewportCenter';
+import {
+  cancelLayoutAnimation,
+  pickSmartHandles,
+  useLayoutAnimationStore,
+} from '../utils/autoLayout';
+import { AutoLayoutButton } from '../components/AutoLayoutButton';
+import { useCanvasMultiSelection } from '../utils/useCanvasMultiSelection';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
@@ -34,6 +38,8 @@ export function MctView() {
     applyMctPositions,
   } = useProjectStore();
   const isDark = theme === 'dark';
+  const animPositions = useLayoutAnimationStore((s) => s.positionsByView.mct);
+  const { applySelectionChanges, clearSelection, isNodeSelected } = useCanvasMultiSelection(selectedItem?.id ?? null);
 
   const nodes: Node[] = useMemo(() => {
     const list: Node[] = [];
@@ -41,8 +47,8 @@ export function MctView() {
       list.push({
         id: ev.id,
         type: 'mctEvent',
-        position: ev.position,
-        selected: selectedItem?.id === ev.id,
+        position: animPositions?.[ev.id] ?? ev.position,
+        selected: isNodeSelected(ev.id),
         data: { event: ev, isDark },
       });
     }
@@ -50,8 +56,8 @@ export function MctView() {
       list.push({
         id: sy.id,
         type: 'mctSync',
-        position: sy.position,
-        selected: selectedItem?.id === sy.id,
+        position: animPositions?.[sy.id] ?? sy.position,
+        selected: isNodeSelected(sy.id),
         data: { sync: sy, isDark },
       });
     }
@@ -59,13 +65,13 @@ export function MctView() {
       list.push({
         id: op.id,
         type: 'mctOperation',
-        position: op.position,
-        selected: selectedItem?.id === op.id,
+        position: animPositions?.[op.id] ?? op.position,
+        selected: isNodeSelected(op.id),
         data: { operation: op, isDark },
       });
     }
     return list;
-  }, [project.mct, selectedItem, isDark]);
+  }, [project.mct, isNodeSelected, isDark, animPositions]);
 
   const edges: Edge[] = useMemo(() => {
     const list: Edge[] = [];
@@ -136,13 +142,17 @@ export function MctView() {
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
+      applySelectionChanges(changes);
       const updates: Record<string, { x: number; y: number }> = {};
       for (const c of changes) {
         if (c.type === 'position' && c.position) updates[c.id] = c.position;
       }
-      if (Object.keys(updates).length > 0) applyMctPositions(updates);
+      if (Object.keys(updates).length > 0) {
+        cancelLayoutAnimation('mct');
+        applyMctPositions(updates);
+      }
     },
-    [applyMctPositions]
+    [applyMctPositions, applySelectionChanges]
   );
 
   const onConnect = useCallback(
@@ -169,25 +179,6 @@ export function MctView() {
     [project.mct, updateMctSync, updateMctOperation]
   );
 
-  const handleAutoLayout = () => {
-    const opMap = new Map(project.mct.operations.map((o) => [o.id, o]));
-    const pos = computeAutoLayout(
-      nodes.map((n) => {
-        if (n.type === 'mctOperation') {
-          const actionCount = opMap.get(n.id)?.actions.length ?? 0;
-          return { id: n.id, width: 260, height: 64 + Math.max(1, actionCount) * 22 };
-        }
-        if (n.type === 'mctSync') return { id: n.id, width: 130, height: 56 };
-        return { id: n.id, width: 190, height: 68 };
-      }),
-      edges.map((e) => ({ source: e.source, target: e.target })),
-      'TB',
-      { nodesep: 80, ranksep: 110, edgesep: 40 }
-    );
-    applyMctPositions(pos);
-    fitCanvasView('mct');
-  };
-
   return (
     <div className="h-full w-full">
       <ReactFlow
@@ -207,7 +198,10 @@ export function MctView() {
           };
           if (n.type && map[n.type]) setSelectedItem({ kind: map[n.type], id: n.id });
         }}
-        onPaneClick={() => setSelectedItem(null)}
+        onPaneClick={() => {
+          clearSelection();
+          setSelectedItem(null);
+        }}
         deleteKeyCode={null}
         fitView
         colorMode={theme}
@@ -218,16 +212,7 @@ export function MctView() {
         <CollabCursors view="mct" />
         <ViewportCenterTracker view="mct" />
         <Panel position="top-right">
-          <button
-            onClick={handleAutoLayout}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer shadow-xs ${
-              isDark
-                ? 'bg-[#18181B] border-[#3F3F46] text-[#F1F5F9] hover:bg-[#27272A]'
-                : 'bg-white border-[#CBD5E1] text-[#334155] hover:bg-[#F8FAFC]'
-            }`}
-          >
-            <LayoutDashboard className="h-3.5 w-3.5 text-[#2563EB]" /> Auto-layout
-          </button>
+          <AutoLayoutButton view="mct" />
         </Panel>
       </ReactFlow>
     </div>

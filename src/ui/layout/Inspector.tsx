@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Trash2, Plus } from 'lucide-react';
+import { Trash2, Plus, Pin, PinOff } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { type FkAction, type InheritanceConstraint, type InheritanceMappingStrategy, type McdConstraintType, type MotExecutionMode } from '../../core/types';
 import { createId } from '../../core/persistence';
@@ -82,6 +82,34 @@ export function Inspector() {
   };
 
   const subtitle = getHeaderSubtitle();
+
+  const selectedPinState = useMemo((): { pinnable: boolean; pinned: boolean } => {
+    if (!selectedItem) return { pinnable: false, pinned: false };
+    switch (selectedItem.kind) {
+      case 'mcd-entity':
+        return { pinnable: true, pinned: Boolean(project.mcd.entities.find((x) => x.id === selectedItem.id)?.pinned) };
+      case 'mcd-association':
+        return { pinnable: true, pinned: Boolean(project.mcd.associations.find((x) => x.id === selectedItem.id)?.pinned) };
+      case 'mcd-inheritance':
+        return { pinnable: true, pinned: Boolean(project.mcd.inheritances.find((x) => x.id === selectedItem.id)?.pinned) };
+      case 'mcd-constraint':
+        return { pinnable: true, pinned: Boolean(project.mcd.constraints.find((x) => x.id === selectedItem.id)?.pinned) };
+      case 'mcd-note':
+        return { pinnable: true, pinned: Boolean(project.mcd.notes.find((x) => x.id === selectedItem.id)?.pinned) };
+      case 'mld-table':
+        return { pinnable: true, pinned: Boolean(project.mld.tables.find((x) => x.id === selectedItem.id)?.pinned) };
+      case 'mcc-actor':
+        return { pinnable: true, pinned: Boolean(project.mcc.actors.find((x) => x.id === selectedItem.id)?.pinned) };
+      case 'mct-event':
+        return { pinnable: true, pinned: Boolean(project.mct.events.find((x) => x.id === selectedItem.id)?.pinned) };
+      case 'mct-sync':
+        return { pinnable: true, pinned: Boolean(project.mct.syncs.find((x) => x.id === selectedItem.id)?.pinned) };
+      case 'mct-operation':
+        return { pinnable: true, pinned: Boolean(project.mct.operations.find((x) => x.id === selectedItem.id)?.pinned) };
+      default:
+        return { pinnable: false, pinned: false };
+    }
+  }, [project, selectedItem]);
 
   const renderContent = () => {
     if (!selectedItem) {
@@ -992,17 +1020,40 @@ export function Inspector() {
       }`}
     >
       <div
-        className={`px-4 py-3.5 border-b ${
+        className={`px-4 py-3.5 border-b flex items-start justify-between gap-2 ${
           isDark ? 'border-[#27272A]' : 'border-[#F1F5F9]'
         }`}
       >
-        <div className={`text-[15px] font-semibold tracking-tight ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
-          Propriétés
-        </div>
-        {subtitle && (
-          <div className={`text-xs mt-0.5 truncate ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
-            {subtitle}
+        <div className="min-w-0">
+          <div className={`text-[15px] font-semibold tracking-tight ${isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'}`}>
+            Propriétés
           </div>
+          {subtitle && (
+            <div className={`text-xs mt-0.5 truncate ${isDark ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+              {subtitle}
+            </div>
+          )}
+        </div>
+        {selectedItem && selectedPinState.pinnable && (
+          <button
+            type="button"
+            onClick={() => store.toggleNodePinned(selectedItem.kind, selectedItem.id)}
+            title={
+              selectedPinState.pinned
+                ? "Désépingler ce nœud (pourra bouger lors de l'auto-layout)"
+                : "Épingler ce nœud (restera fixe lors de l'auto-layout)"
+            }
+            className={`shrink-0 flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
+              selectedPinState.pinned
+                ? 'border-amber-500/60 bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25'
+                : isDark
+                  ? 'border-[#3F3F46] bg-[#0F1117] text-[#94A3B8] hover:text-[#F1F5F9] hover:bg-[#27272A]'
+                  : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9]'
+            }`}
+          >
+            {selectedPinState.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+            <span>{selectedPinState.pinned ? 'Épinglé' : 'Épingler'}</span>
+          </button>
         )}
       </div>
       {renderContent()}

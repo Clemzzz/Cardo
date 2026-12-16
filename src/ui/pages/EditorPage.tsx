@@ -12,6 +12,7 @@ import { extractRoomId, useCollabStore } from '../../store/useCollabStore';
 import { serializeProject } from '../../core/persistence';
 import { getLatestSavedProject, loadSavedProject } from '../../core/projectLibrary';
 import { downloadTextFile } from '../utils/canvasExport';
+import { triggerAutoLayoutForView, type AutoLayoutView } from '../utils/autoLayout';
 import type { ActiveView } from '../../store/useProjectStore';
 import { DictionaryView } from '../views/DictionaryView';
 import { McdView } from '../views/McdView';
@@ -265,6 +266,16 @@ export default function EditorPage() {
       } else if (e.shiftKey && key === 'c' && store.activeView === 'mcd') {
         e.preventDefault();
         store.addMcdConstraint('CIF');
+      } else if (
+        e.shiftKey &&
+        key === 'l' &&
+        (store.activeView === 'mcd' ||
+          store.activeView === 'mld' ||
+          store.activeView === 'mct' ||
+          store.activeView === 'mcc')
+      ) {
+        e.preventDefault();
+        triggerAutoLayoutForView(store.activeView as AutoLayoutView);
       }
     };
 

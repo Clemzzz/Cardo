@@ -1,5 +1,6 @@
 import { Handle, Position as RFPosition, type NodeProps } from '@xyflow/react';
 import type { DataDictionaryEntry, McdAssociation, McdConstraint, McdEntity, McdInheritance, McdNote } from '../../core/types';
+import { PinnedBadge } from './PinnedBadge';
 
 const HANDLE_CLS =
   '!bg-[#2563EB] !border-2 !border-white !w-2.5 !h-2.5 hover:!scale-125 transition-transform';
@@ -31,6 +32,7 @@ export function McdEntityNode({ data, selected }: NodeProps) {
       }`}
     >
       {selected && <SelectionCorners />}
+      {entity.pinned && <PinnedBadge />}
 
       <div
         className={`rounded-lg overflow-hidden ${
@@ -101,6 +103,7 @@ export function McdAssociationNode({ data, selected }: NodeProps) {
         selected ? 'is-selected' : ''
       }`}
     >
+      {association.pinned && <PinnedBadge />}
       <div
         className={`overflow-hidden ${hasAttrs ? 'rounded-[28px]' : 'rounded-full'} ${
           selected
@@ -155,6 +158,7 @@ export function McdInheritanceNode({ data, selected }: NodeProps) {
         selected ? 'is-selected scale-110' : ''
       }`}
     >
+      {inheritance.pinned && <PinnedBadge />}
       <Handle
         type="source"
         position={RFPosition.Top}
@@ -203,7 +207,7 @@ export function McdConstraintNode({ data, selected }: NodeProps) {
   const { constraint, isDark } = data as unknown as { constraint: McdConstraint; isDark?: boolean };
   return (
     <div
-      className={`merise-node flex h-10 w-10 items-center justify-center rounded-full border text-[11px] font-semibold shadow-xs ${
+      className={`merise-node relative flex h-10 w-10 items-center justify-center rounded-full border text-[11px] font-semibold shadow-xs ${
         selected
           ? 'is-selected border-2 border-[#2563EB] bg-[#EFF6FF] text-[#2563EB]'
           : isDark
@@ -212,6 +216,7 @@ export function McdConstraintNode({ data, selected }: NodeProps) {
       }`}
       title={constraint.label}
     >
+      {constraint.pinned && <PinnedBadge />}
       <Handle type="source" position={RFPosition.Top} id="top" className="!bg-[#2563EB] !border-white !w-2 !h-2" />
       <Handle type="source" position={RFPosition.Right} id="right" className="!bg-[#2563EB] !border-white !w-2 !h-2" />
       <Handle type="source" position={RFPosition.Bottom} id="bottom" className="!bg-[#2563EB] !border-white !w-2 !h-2" />
@@ -234,6 +239,7 @@ export function McdNoteNode({ data, selected }: NodeProps) {
       }`}
     >
       {selected && <SelectionCorners />}
+      {note.pinned && <PinnedBadge />}
       {note.text}
     </div>
   );

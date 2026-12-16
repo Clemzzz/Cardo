@@ -14,29 +14,36 @@ import {
   type NodeChange,
   BackgroundVariant,
 } from '@xyflow/react';
-import { LayoutDashboard, RefreshCw, AlertTriangle } from 'lucide-react';
+import { RefreshCw, AlertTriangle } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mldNodeTypes } from '../canvas/mldNodes';
 import { meriseEdgeTypes } from '../canvas/MeriseEdge';
-import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
-import { fitCanvasView } from '../utils/viewportCenter';
+import {
+  cancelLayoutAnimation,
+  pickSmartHandles,
+  useLayoutAnimationStore,
+} from '../utils/autoLayout';
+import { AutoLayoutButton } from '../components/AutoLayoutButton';
+import { useCanvasMultiSelection } from '../utils/useCanvasMultiSelection';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
 export function MldView() {
   const { project, theme, selectedItem, setSelectedItem, syncMldFromMcd, applyMldPositions, updateMldTable } = useProjectStore();
   const isDark = theme === 'dark';
+  const animPositions = useLayoutAnimationStore((s) => s.positionsByView.mld);
+  const { applySelectionChanges, clearSelection, isNodeSelected } = useCanvasMultiSelection(selectedItem?.id ?? null);
 
   const nodes: Node[] = useMemo(
     () =>
       project.mld.tables.map((t) => ({
         id: t.id,
         type: 'mldTable',
-        position: t.position,
-        selected: selectedItem?.id === t.id,
+        position: animPositions?.[t.id] ?? t.position,
+        selected: isNodeSelected(t.id),
         data: { table: t, isDark },
       })),
-    [project.mld.tables, selectedItem, isDark]
+    [project.mld.tables, isNodeSelected, isDark, animPositions]
   );
 
   const edges: Edge[] = useMemo(() => {
@@ -102,29 +109,18 @@ export function MldView() {
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
+      applySelectionChanges(changes);
       const updates: Record<string, { x: number; y: number }> = {};
       for (const c of changes) {
         if (c.type === 'position' && c.position) updates[c.id] = c.position;
       }
-      if (Object.keys(updates).length > 0) applyMldPositions(updates);
+      if (Object.keys(updates).length > 0) {
+        cancelLayoutAnimation('mld');
+        applyMldPositions(updates);
+      }
     },
-    [applyMldPositions]
+    [applyMldPositions, applySelectionChanges]
   );
-
-  const handleAutoLayout = () => {
-    const tblMap = new Map(project.mld.tables.map((t) => [t.id, t]));
-    const pos = computeAutoLayout(
-      nodes.map((n) => {
-        const colCount = tblMap.get(n.id)?.columns.length ?? 0;
-        return { id: n.id, width: 240, height: 52 + Math.max(1, colCount) * 24 };
-      }),
-      edges.map((e) => ({ source: e.source, target: e.target })),
-      'LR',
-      { nodesep: 90, ranksep: 170, edgesep: 45 }
-    );
-    applyMldPositions(pos);
-    fitCanvasView('mld');
-  };
 
   return (
     <div className="h-full w-full relative">
@@ -139,7 +135,10 @@ export function MldView() {
         onNodesChange={onNodesChange}
         onReconnect={onReconnect}
         onNodeClick={(_, node) => setSelectedItem({ kind: 'mld-table', id: node.id })}
-        onPaneClick={() => setSelectedItem(null)}
+        onPaneClick={() => {
+          clearSelection();
+          setSelectedItem(null);
+        }}
         deleteKeyCode={null}
         fitView
         colorMode={theme}
@@ -172,16 +171,7 @@ export function MldView() {
         )}
 
         <Panel position="top-right" className="flex items-center gap-2">
-          <button
-            onClick={handleAutoLayout}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer shadow-xs ${
-              isDark
-                ? 'bg-[#18181B] border-[#3F3F46] text-[#F1F5F9] hover:bg-[#27272A]'
-                : 'bg-white border-[#CBD5E1] text-[#334155] hover:bg-[#F8FAFC]'
-            }`}
-          >
-            <LayoutDashboard className="h-3.5 w-3.5 text-[#2563EB]" /> Auto-layout
-          </button>
+          <AutoLayoutButton view="mld" />
           <button
             onClick={syncMldFromMcd}
             className="flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1D4ED8] cursor-pointer shadow-xs transition"

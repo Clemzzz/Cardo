@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { createEmptyProject, serializeProject, parseProjectJson } from '../../src/core/persistence';
 import { createSampleProject } from '../../src/core/sampleProject';
@@ -55,5 +57,27 @@ describe('persistence & sampleProject', () => {
     );
     expect(hollow.ok).toBe(false);
     if (!hollow.ok) expect(hollow.error).toMatch(/invalide|incomplet|corrompu/i);
+  });
+
+  it('round-trips pinned flags in .merise.json and loads legacy files without pinned cleanly', () => {
+    const sample = createSampleProject();
+    sample.mcd.entities[0].pinned = true;
+    sample.mld.tables[0].pinned = true;
+
+    const parsed = parseProjectJson(serializeProject(sample));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.project.mcd.entities[0].pinned).toBe(true);
+      expect(parsed.project.mld.tables[0].pinned).toBe(true);
+      expect(parsed.project.mcd.entities[1].pinned).toBeUndefined();
+    }
+
+    // Legacy .merise.json file created before the pinned field existed
+    const legacyRaw = fs.readFileSync(path.resolve(__dirname, '../../dalsav-td.merise.json'), 'utf8');
+    const legacyParsed = parseProjectJson(legacyRaw);
+    expect(legacyParsed.ok).toBe(true);
+    if (legacyParsed.ok) {
+      expect(legacyParsed.project.mcd.entities.every((e) => !e.pinned)).toBe(true);
+    }
   });
 });

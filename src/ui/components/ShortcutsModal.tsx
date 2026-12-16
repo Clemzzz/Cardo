@@ -17,6 +17,7 @@ const GROUPS: { title: string; items: { keys: string[]; label: string }[] }[] = 
       { keys: ['Shift', 'Flèches'], label: 'Déplacement précis (1 px)' },
       { keys: ['Ctrl', 'Z'], label: 'Annuler' },
       { keys: ['Ctrl', 'Y'], label: 'Rétablir (ou Ctrl + Shift + Z)' },
+      { keys: ['Shift', 'L'], label: 'Auto-layout du diagramme actif' },
     ],
   },
   {

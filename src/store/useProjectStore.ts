@@ -14,6 +14,7 @@ import { inferMcdFromMld } from '../core/mldToMcd';
 import { importMctOperationsIntoMot } from '../core/mctToMot';
 import { getTheme, setTheme, subscribeTheme } from '../ui/theme';
 import { getViewportCenterPosition } from '../ui/utils/viewportCenter';
+import { cancelLayoutAnimation, type AutoLayoutView } from '../ui/utils/autoLayout';
 import type {
   CrudOperation,
   DataDictionaryEntry,
@@ -300,6 +301,8 @@ interface ProjectStoreState {
   updateMctOperation: (id: string, patch: Partial<MctOperation>) => void;
   deleteMctOperation: (id: string) => void;
   applyMctPositions: (positions: Record<string, Position>) => void;
+  applyViewLayout: (view: AutoLayoutView, positions: Record<string, Position>) => void;
+  toggleNodePinned: (kind: SelectedItemKind, id: string) => void;
 
   // MOT
   importMctToMot: () => void;
@@ -362,6 +365,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       }),
 
     undo: () => {
+      cancelLayoutAnimation();
       const { past, project, future } = get();
       if (past.length === 0) return;
       const previous = past[past.length - 1];
@@ -378,6 +382,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     redo: () => {
+      cancelLayoutAnimation();
       const { past, project, future } = get();
       if (future.length === 0) return;
       const next = future[0];
@@ -613,6 +618,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     applyRemoteProject: (project, options) => {
+      cancelLayoutAnimation();
       const next = options?.skipClone ? project : cloneProject(project);
       scheduleRemotePersist(next);
       set({ project: next, isPersisted: true });
@@ -1576,6 +1582,79 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         },
         { recordHistory: false }
       ),
+
+    applyViewLayout: (view, positions) => {
+      if (Object.keys(positions).length === 0) return;
+      commit(
+        (d) => {
+          if (view === 'mcd') {
+            for (const e of d.mcd.entities) if (positions[e.id]) e.position = positions[e.id];
+            for (const a of d.mcd.associations) if (positions[a.id]) a.position = positions[a.id];
+            for (const i of d.mcd.inheritances) if (positions[i.id]) i.position = positions[i.id];
+            for (const c of d.mcd.constraints) if (positions[c.id]) c.position = positions[c.id];
+            for (const n of d.mcd.notes) if (positions[n.id]) n.position = positions[n.id];
+          } else if (view === 'mld') {
+            for (const t of d.mld.tables) {
+              if (positions[t.id]) {
+                t.position = positions[t.id];
+                d.mld.manualOverrides[t.id] = {
+                  ...d.mld.manualOverrides[t.id],
+                  position: positions[t.id],
+                };
+              }
+            }
+          } else if (view === 'mcc') {
+            for (const a of d.mcc.actors) if (positions[a.id]) a.position = positions[a.id];
+          } else if (view === 'mct') {
+            for (const e of d.mct.events) if (positions[e.id]) e.position = positions[e.id];
+            for (const s of d.mct.syncs) if (positions[s.id]) s.position = positions[s.id];
+            for (const o of d.mct.operations) if (positions[o.id]) o.position = positions[o.id];
+          }
+        },
+        { recordHistory: true }
+      );
+    },
+
+    toggleNodePinned: (kind, id) => {
+      commit((d) => {
+        const toggle = (item?: { pinned?: boolean }) => {
+          if (!item) return;
+          item.pinned = !item.pinned;
+        };
+        switch (kind) {
+          case 'mcd-entity':
+            toggle(d.mcd.entities.find((e) => e.id === id));
+            break;
+          case 'mcd-association':
+            toggle(d.mcd.associations.find((a) => a.id === id));
+            break;
+          case 'mcd-inheritance':
+            toggle(d.mcd.inheritances.find((i) => i.id === id));
+            break;
+          case 'mcd-constraint':
+            toggle(d.mcd.constraints.find((c) => c.id === id));
+            break;
+          case 'mcd-note':
+            toggle(d.mcd.notes.find((n) => n.id === id));
+            break;
+          case 'mld-table':
+            toggle(d.mld.tables.find((t) => t.id === id));
+            break;
+          case 'mcc-actor':
+            toggle(d.mcc.actors.find((a) => a.id === id));
+            break;
+          case 'mct-event':
+            toggle(d.mct.events.find((e) => e.id === id));
+            break;
+          case 'mct-sync':
+            toggle(d.mct.syncs.find((s) => s.id === id));
+            break;
+          case 'mct-operation':
+            toggle(d.mct.operations.find((o) => o.id === id));
+            break;
+        }
+      });
+    },
 
     // MOT
     importMctToMot: () =>

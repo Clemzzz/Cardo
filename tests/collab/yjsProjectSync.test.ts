@@ -78,4 +78,26 @@ describe('Yjs CRDT project sync', () => {
     const emptyDoc = new Y.Doc();
     expect(readProjectFromYDoc(emptyDoc)).toBeNull();
   });
+
+  it('round-trips the optional pinned field across views through Y.Doc', () => {
+    const project = createSampleProject();
+    project.mcd.entities[0].pinned = true;
+    project.mld.tables[0].pinned = true;
+    project.mcc.actors[0].pinned = true;
+    project.mct.events[0].pinned = true;
+
+    const docA = new Y.Doc();
+    syncProjectToYDoc(docA, project);
+
+    const docB = new Y.Doc();
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA));
+    const restored = readProjectFromYDoc(docB)!;
+
+    expect(restored.mcd.entities.find((e) => e.id === project.mcd.entities[0].id)?.pinned).toBe(true);
+    expect(restored.mld.tables.find((t) => t.id === project.mld.tables[0].id)?.pinned).toBe(true);
+    expect(restored.mcc.actors.find((a) => a.id === project.mcc.actors[0].id)?.pinned).toBe(true);
+    expect(restored.mct.events.find((e) => e.id === project.mct.events[0].id)?.pinned).toBe(true);
+    // Unpinned nodes remain undefined/falsy
+    expect(restored.mcd.entities.find((e) => e.id === project.mcd.entities[1].id)?.pinned).toBeFalsy();
+  });
 });

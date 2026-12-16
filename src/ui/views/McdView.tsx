@@ -14,12 +14,17 @@ import {
   type NodeChange,
   BackgroundVariant,
 } from '@xyflow/react';
-import { LayoutDashboard, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { mcdNodeTypes } from '../canvas/mcdNodes';
 import { meriseEdgeTypes } from '../canvas/MeriseEdge';
-import { computeAutoLayout, pickSmartHandles } from '../utils/layout';
-import { fitCanvasView } from '../utils/viewportCenter';
+import {
+  cancelLayoutAnimation,
+  pickSmartHandles,
+  useLayoutAnimationStore,
+} from '../utils/autoLayout';
+import { AutoLayoutButton } from '../components/AutoLayoutButton';
+import { useCanvasMultiSelection } from '../utils/useCanvasMultiSelection';
 import { CollabCursors } from '../components/CollabCursors';
 import { ViewportCenterTracker } from '../components/ViewportCenterTracker';
 
@@ -38,6 +43,8 @@ export function McdView() {
     resetToSample,
   } = useProjectStore();
   const isDark = theme === 'dark';
+  const animPositions = useLayoutAnimationStore((s) => s.positionsByView.mcd);
+  const { applySelectionChanges, clearSelection, isNodeSelected } = useCanvasMultiSelection(selectedItem?.id ?? null);
   const isCanvasEmpty =
     project.mcd.entities.length === 0 &&
     project.mcd.associations.length === 0 &&
@@ -51,8 +58,8 @@ export function McdView() {
       list.push({
         id: e.id,
         type: 'mcdEntity',
-        position: e.position,
-        selected: selectedItem?.id === e.id,
+        position: animPositions?.[e.id] ?? e.position,
+        selected: isNodeSelected(e.id),
         data: { entity: e, dictMap, isDark },
       });
     }
@@ -60,8 +67,8 @@ export function McdView() {
       list.push({
         id: a.id,
         type: 'mcdAssociation',
-        position: a.position,
-        selected: selectedItem?.id === a.id,
+        position: animPositions?.[a.id] ?? a.position,
+        selected: isNodeSelected(a.id),
         data: { association: a, dictMap, isDark },
       });
     }
@@ -69,8 +76,8 @@ export function McdView() {
       list.push({
         id: inh.id,
         type: 'mcdInheritance',
-        position: inh.position,
-        selected: selectedItem?.id === inh.id,
+        position: animPositions?.[inh.id] ?? inh.position,
+        selected: isNodeSelected(inh.id),
         data: { inheritance: inh, isDark },
       });
     }
@@ -78,8 +85,8 @@ export function McdView() {
       list.push({
         id: cst.id,
         type: 'mcdConstraint',
-        position: cst.position,
-        selected: selectedItem?.id === cst.id,
+        position: animPositions?.[cst.id] ?? cst.position,
+        selected: isNodeSelected(cst.id),
         data: { constraint: cst, isDark },
       });
     }
@@ -87,13 +94,13 @@ export function McdView() {
       list.push({
         id: note.id,
         type: 'mcdNote',
-        position: note.position,
-        selected: selectedItem?.id === note.id,
+        position: animPositions?.[note.id] ?? note.position,
+        selected: isNodeSelected(note.id),
         data: { note, isDark },
       });
     }
     return list;
-  }, [project.mcd, dictMap, isDark, selectedItem]);
+  }, [project.mcd, dictMap, isDark, isNodeSelected, animPositions]);
 
   const edges: Edge[] = useMemo(() => {
     const list: Edge[] = [];
@@ -123,11 +130,14 @@ export function McdView() {
         : `${l.cardinalityMin},${l.cardinalityMax}`;
       const pEnt = entMap.get(l.entityId)?.position ?? { x: 0, y: 0 };
       const pAssoc = assocMap.get(l.associationId)?.position ?? { x: 0, y: 0 };
-      const smart = pickSmartHandles(pEnt, pAssoc, getEntSize(l.entityId), getAssocSize(l.associationId));
       const pairKey = `${l.entityId}__${l.associationId}`;
       const parallelTotal = pairCounts.get(pairKey) ?? 1;
       const parallelIndex = pairSeen.get(pairKey) ?? 0;
       pairSeen.set(pairKey, parallelIndex + 1);
+      const smart = pickSmartHandles(pEnt, pAssoc, getEntSize(l.entityId), getAssocSize(l.associationId), {
+        parallelIndex,
+        parallelTotal,
+      });
 
       list.push({
         id: l.id,
@@ -262,6 +272,7 @@ export function McdView() {
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
+      applySelectionChanges(changes);
       const updates: Record<string, { x: number; y: number }> = {};
       for (const c of changes) {
         if (c.type === 'position' && c.position) {
@@ -269,10 +280,11 @@ export function McdView() {
         }
       }
       if (Object.keys(updates).length > 0) {
+        cancelLayoutAnimation('mcd');
         applyMcdPositions(updates);
       }
     },
-    [applyMcdPositions]
+    [applyMcdPositions, applySelectionChanges]
   );
 
   const onConnect = useCallback(
@@ -336,39 +348,6 @@ export function McdView() {
     [project.mcd, updateMcdLink]
   );
 
-  const handleAutoLayout = () => {
-    const entMap = new Map(project.mcd.entities.map((e) => [e.id, e]));
-    const assocMap = new Map(project.mcd.associations.map((a) => [a.id, a]));
-    const layoutNodes = nodes.map((n) => {
-      if (n.type === 'mcdEntity') {
-        const attrCount = entMap.get(n.id)?.attributes.length ?? 0;
-        return { id: n.id, width: 200, height: 48 + Math.max(1, attrCount) * 24 };
-      }
-      if (n.type === 'mcdAssociation') {
-        const attrCount = assocMap.get(n.id)?.attributes.length ?? 0;
-        return { id: n.id, width: 150, height: attrCount > 0 ? 52 + attrCount * 22 : 48 };
-      }
-      if (n.type === 'mcdInheritance') return { id: n.id, width: 60, height: 52 };
-      if (n.type === 'mcdConstraint') return { id: n.id, width: 52, height: 52 };
-      return { id: n.id, width: 240, height: 80 };
-    });
-
-    const layoutEdges = edges.map((e) => ({
-      source: e.source,
-      target: e.target,
-      directed: e.id.startsWith('edge_inh_'),
-    }));
-
-    const pos = computeAutoLayout(layoutNodes, layoutEdges, 'LR', {
-      undirected: true,
-      nodesep: 90,
-      ranksep: 160,
-      edgesep: 45,
-    });
-    applyMcdPositions(pos);
-    fitCanvasView('mcd');
-  };
-
   return (
     <div className="relative h-full w-full">
       <ReactFlow
@@ -399,7 +378,10 @@ export function McdView() {
             setSelectedItem({ kind: 'mcd-link', id: edge.id });
           }
         }}
-        onPaneClick={() => setSelectedItem(null)}
+        onPaneClick={() => {
+          clearSelection();
+          setSelectedItem(null);
+        }}
         deleteKeyCode={null}
         fitView
         colorMode={theme}
@@ -410,16 +392,7 @@ export function McdView() {
         <CollabCursors view="mcd" />
         <ViewportCenterTracker view="mcd" />
         <Panel position="top-right" className="flex items-center gap-2">
-          <button
-            onClick={handleAutoLayout}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer shadow-xs ${
-              isDark
-                ? 'bg-[#18181B] border-[#3F3F46] text-[#F1F5F9] hover:bg-[#27272A]'
-                : 'bg-white border-[#CBD5E1] text-[#334155] hover:bg-[#F8FAFC]'
-            }`}
-          >
-            <LayoutDashboard className="h-3.5 w-3.5 text-[#2563EB]" /> Auto-layout
-          </button>
+          <AutoLayoutButton view="mcd" />
           <button
             onClick={() => {
               syncMldFromMcd();

@@ -3,6 +3,7 @@ import { useProjectStore } from '../../src/store/useProjectStore';
 import { exportProjectHtml, exportProjectMarkdown } from '../../src/core/reportExporter';
 import { validateProject } from '../../src/core/validator';
 import { registerViewportCenter } from '../../src/ui/utils/viewportCenter';
+import { useLayoutAnimationStore } from '../../src/ui/utils/autoLayout';
 
 describe('useProjectStore & reportExporter', () => {
   beforeEach(() => {
@@ -172,5 +173,63 @@ describe('useProjectStore & reportExporter', () => {
     const undone = useProjectStore.getState();
     expect(undone.project.mcd.associations).toHaveLength(prevAssocCount);
     expect(undone.project.mcd.links).toHaveLength(prevLinkCount);
+  });
+
+  it('commits applyViewLayout in a single history step supporting 1-step undo and redo', () => {
+    const store = useProjectStore.getState();
+    const entA = store.addMcdEntity('Client', { x: 10, y: 20 });
+    const entB = store.addMcdEntity('Commande', { x: 30, y: 40 });
+
+    useProjectStore.getState().applyViewLayout('mcd', {
+      [entA]: { x: 400, y: 500 },
+      [entB]: { x: 800, y: 500 },
+    });
+
+    let cur = useProjectStore.getState();
+    expect(cur.project.mcd.entities.find((e) => e.id === entA)?.position).toEqual({ x: 400, y: 500 });
+    expect(cur.project.mcd.entities.find((e) => e.id === entB)?.position).toEqual({ x: 800, y: 500 });
+
+    // Single undo restores both entities at once
+    cur.undo();
+    cur = useProjectStore.getState();
+    expect(cur.project.mcd.entities.find((e) => e.id === entA)?.position).toEqual({ x: 10, y: 20 });
+    expect(cur.project.mcd.entities.find((e) => e.id === entB)?.position).toEqual({ x: 30, y: 40 });
+    expect(cur.canRedo).toBe(true);
+
+    // Single redo reapplies both positions at once
+    cur.redo();
+    cur = useProjectStore.getState();
+    expect(cur.project.mcd.entities.find((e) => e.id === entA)?.position).toEqual({ x: 400, y: 500 });
+    expect(cur.project.mcd.entities.find((e) => e.id === entB)?.position).toEqual({ x: 800, y: 500 });
+  });
+
+  it('cancels any running layout animation when a remote project update arrives', () => {
+    useLayoutAnimationStore.setState({
+      positionsByView: { mcd: { ent_1: { x: 123, y: 456 } } },
+      animatingView: 'mcd',
+    });
+    expect(useLayoutAnimationStore.getState().animatingView).toBe('mcd');
+
+    const snapshot = JSON.parse(JSON.stringify(useProjectStore.getState().project));
+    useProjectStore.getState().applyRemoteProject(snapshot);
+
+    expect(useLayoutAnimationStore.getState().animatingView).toBeNull();
+    expect(useLayoutAnimationStore.getState().positionsByView.mcd).toBeUndefined();
+  });
+
+  it('toggles node pinned state with undo/redo support', () => {
+    const store = useProjectStore.getState();
+    const entId = store.addMcdEntity('Fixe', { x: 200, y: 300 });
+
+    expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === entId)?.pinned).toBeFalsy();
+
+    useProjectStore.getState().toggleNodePinned('mcd-entity', entId);
+    expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === entId)?.pinned).toBe(true);
+
+    useProjectStore.getState().undo();
+    expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === entId)?.pinned).toBeFalsy();
+
+    useProjectStore.getState().redo();
+    expect(useProjectStore.getState().project.mcd.entities.find((e) => e.id === entId)?.pinned).toBe(true);
   });
 });
